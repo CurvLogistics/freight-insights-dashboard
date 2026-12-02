@@ -501,7 +501,7 @@ export default function CarrierScorecardView() {
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
             <table className={`w-full text-sm ${shareView ? 'min-w-[700px]' : 'min-w-[1200px]'}`}>
-              <thead className="sticky top-0 z-10">
+              <thead className="sticky top-0 bg-card z-10">
                 <tr className="text-muted-foreground text-xs border-b bg-muted/30">
                   <SortTh k="name" label="Carrier" align="left" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
                   {!shareView && <SortTh k="grade" label="Grade" align="center" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} w="55px" />}

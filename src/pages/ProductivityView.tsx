@@ -39,7 +39,7 @@ export default function ProductivityView() {
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
             <table className="w-full text-sm min-w-[560px]">
-              <thead className="sticky top-0 z-10"><tr className="text-muted-foreground text-xs border-b bg-muted/30">
+              <thead className="sticky top-0 bg-card z-10"><tr className="text-muted-foreground text-xs border-b bg-muted/30">
                 <th className="text-left px-4 py-3 whitespace-nowrap">Broker / Operator</th>
                 <th className="text-right px-4 py-3 whitespace-nowrap w-[70px]">Loads</th>
                 <th className="text-right px-4 py-3 whitespace-nowrap w-[110px]">Revenue</th>

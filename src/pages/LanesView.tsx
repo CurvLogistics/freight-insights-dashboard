@@ -1174,7 +1174,7 @@ export default function LanesView() {
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
             <table className="w-full text-xs min-w-[2100px]">
-              <thead className="sticky top-0 z-10">
+              <thead className="sticky top-0 z-10 bg-card">
                 <tr className="text-muted-foreground border-b bg-muted/30">
                   {([
                     ['lane', 'Lane', 'text-left'],
@@ -1304,7 +1304,7 @@ export default function LanesView() {
           {problemLanes.length > 0 ? (
             <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
               <table className="w-full text-xs min-w-[800px]">
-                <thead className="sticky top-0 z-10">
+                <thead className="sticky top-0 z-10 bg-card">
                   <tr className="text-muted-foreground border-b bg-muted/30">
                     <th className="text-left px-3 py-2.5">Lane</th>
                     <th className="text-left px-3 py-2.5">Equipment</th>

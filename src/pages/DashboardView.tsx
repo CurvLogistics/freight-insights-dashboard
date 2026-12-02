@@ -27,6 +27,8 @@ const fmtCompact = (n: number) => {
   if (abs >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
   return `$${Math.round(n).toLocaleString('en-US')}`;
 };
+/** KPI card value: $1M+ as $5.31M so it fits the card; the exact amount shows on hover. */
+const fmtKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1_000_000).toFixed(2)}M` : fmt(n));
 
 const SHOW_BROKER_COMPARISON = false;
 
@@ -240,10 +242,10 @@ export default function DashboardView() {
         <KPICard title="Filtered Loads" value={totalLoads.toString()} icon={Package} color="primary"
           tip={METRIC_INFO.filteredLoads.text} tipSource={METRIC_INFO.filteredLoads.source}
           comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} />
-        <KPICard title="Total Revenue" value={fmt(totalRevenue)} icon={DollarSign} color="primary" note={revenueNote}
+        <KPICard title="Total Revenue" value={fmtKpi(totalRevenue)} exact={fmt(totalRevenue)} icon={DollarSign} color="primary" note={revenueNote}
           tip={METRIC_INFO.totalRevenue.text} tipSource={METRIC_INFO.totalRevenue.source}
           comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} />
-        <KPICard title="Gross Profit" value={fmt(totalProfit)} icon={totalProfit >= 0 ? TrendingUp : TrendingDown} color="accent" note={profitNote}
+        <KPICard title="Gross Profit" value={fmtKpi(totalProfit)} exact={fmt(totalProfit)} icon={totalProfit >= 0 ? TrendingUp : TrendingDown} color="accent" note={profitNote}
           comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel}
           tip={METRIC_INFO.grossProfit.text} tipSource={METRIC_INFO.grossProfit.source} />
         <KPICard title="Margin %" value={pct(avgMargin)} icon={BarChart3} color="accent" note={profitNote}
@@ -403,9 +405,11 @@ interface KPICardProps {
   tip?: string;
   tipSource?: string;
   note?: string;
+  /** Full value shown on hover when `value` is shortened. */
+  exact?: string;
 }
 
-function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', tip, tipSource, note }: KPICardProps) {
+function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', tip, tipSource, note, exact }: KPICardProps) {
   let changeEl: React.ReactNode = null;
   if (comparison && comparison.previous > 0) {
     const diff = comparison.current - comparison.previous;
@@ -427,10 +431,10 @@ function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCoun
   return (
     <Card>
       <CardContent className="p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-muted-foreground font-medium uppercase tracking-wide flex items-center gap-1">{title}{tip && <InfoTip text={tip} source={tipSource} />}</div>
-            <p className="text-2xl font-bold mt-1 font-mono">{value}</p>
+            <p className="text-2xl font-bold mt-1 font-mono whitespace-nowrap" title={exact}>{value}</p>
             {changeEl}
             {note && <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{note}</p>}
           </div>

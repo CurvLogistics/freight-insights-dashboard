@@ -16,6 +16,8 @@ import {
 
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const usdK = (n: number) => `$${Math.round(n / 1000)}k`;
+/** KPI card value: $1M+ as $1.75M so it fits the card; the exact amount shows on hover. */
+const usdKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1_000_000).toFixed(2)}M` : usd(n));
 const sum = (xs: CashItem[]) => xs.reduce((s, i) => s + i.amount, 0);
 
 export default function CashFlowView() {
@@ -46,10 +48,10 @@ export default function CashFlowView() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Kpi label="Open AR" info={METRIC_INFO.openAr} value={usd(sum(ar))} sub={`${ar.filter(i => i.invoiced).length} invoiced · ${ar.filter(i => !i.invoiced).length} not yet`} onClick={() => setDrawer({ title: 'Open AR', items: ar })} />
-        <Kpi label="Open AP" info={METRIC_INFO.openAp} value={usd(sum(ap))} sub={`${ap.length} carrier payables`} onClick={() => setDrawer({ title: 'Open AP', items: ap })} />
-        <Kpi label="AR Past Due" info={METRIC_INFO.arPastDue} value={usd(fc.overdueAr)} tone={fc.overdueAr > 0 ? 'bad' : 'good'} sub="Customers late paying" onClick={() => setDrawer({ title: 'AR past due', items: ar.filter(i => i.overdue) })} />
-        <Kpi label="Net Next 8 Weeks" info={METRIC_INFO.net8Weeks} value={usd(net8)} tone={net8 >= 0 ? 'good' : 'bad'} sub="In minus out (excl. past due)" />
+        <Kpi label="Open AR" info={METRIC_INFO.openAr} value={usdKpi(sum(ar))} exact={usd(sum(ar))} sub={`${ar.filter(i => i.invoiced).length} invoiced · ${ar.filter(i => !i.invoiced).length} not yet`} onClick={() => setDrawer({ title: 'Open AR', items: ar })} />
+        <Kpi label="Open AP" info={METRIC_INFO.openAp} value={usdKpi(sum(ap))} exact={usd(sum(ap))} sub={`${ap.length} carrier payables`} onClick={() => setDrawer({ title: 'Open AP', items: ap })} />
+        <Kpi label="AR Past Due" info={METRIC_INFO.arPastDue} value={usdKpi(fc.overdueAr)} exact={usd(fc.overdueAr)} tone={fc.overdueAr > 0 ? 'bad' : 'good'} sub="Customers late paying" onClick={() => setDrawer({ title: 'AR past due', items: ar.filter(i => i.overdue) })} />
+        <Kpi label="Net Next 8 Weeks" info={METRIC_INFO.net8Weeks} value={usdKpi(net8)} exact={usd(net8)} tone={net8 >= 0 ? 'good' : 'bad'} sub="In minus out (excl. past due)" />
         <Kpi label={`Unpaid ${AR_FLAG_DAYS}+ Days`} info={METRIC_INFO.unpaid180} value={flagged.length.toString()} tone={flagged.length ? 'bad' : 'good'} sub={usd(sum(flagged))} onClick={() => setDrawer({ title: `AR unpaid ${AR_FLAG_DAYS}+ days`, items: flagged })} />
       </div>
 
@@ -144,8 +146,8 @@ function AgingCard({ title, rows, onOpen }: {
   );
 }
 
-function Kpi({ label, value, sub, tone = 'neutral', onClick, info }: {
-  label: string; value: string; sub: string; tone?: 'good' | 'bad' | 'neutral'; onClick?: () => void;
+function Kpi({ label, value, sub, tone = 'neutral', onClick, info, exact }: {
+  label: string; value: string; exact?: string; sub: string; tone?: 'good' | 'bad' | 'neutral'; onClick?: () => void;
   info?: MetricInfo;
 }) {
   const color = tone === 'good' ? 'text-success' : tone === 'bad' ? 'text-destructive' : 'text-foreground';
@@ -156,7 +158,7 @@ function Kpi({ label, value, sub, tone = 'neutral', onClick, info }: {
           {label}
           {info && <InfoTip text={info.text} source={info.source} />}
         </div>
-        <p className={`text-2xl font-bold mt-1.5 font-mono ${color}`}>{value}</p>
+        <p className={`text-2xl font-bold mt-1.5 font-mono whitespace-nowrap ${color}`} title={exact}>{value}</p>
         <p className="text-[11px] text-muted-foreground mt-1">{sub}</p>
       </CardContent>
     </Card>

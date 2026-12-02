@@ -276,7 +276,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-6">
+        {/* Extra bottom space when the floating Ask Claude button is shown, so it never covers the end of a table */}
+        <div className={`flex-1 overflow-auto p-6 ${can('askClaude') ? 'pb-24' : ''}`}>
           {children}
         </div>
       </main>

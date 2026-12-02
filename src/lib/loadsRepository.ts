@@ -1,4 +1,5 @@
 import type { Load } from '@/types/loads';
+import { apiJson } from '@/lib/apiJson';
 
 /** Thrown when the server refuses an admin action (signed out, or not an admin). */
 export class AdminAuthError extends Error {}
@@ -44,7 +45,7 @@ export async function fetchLoadsFromApi(getToken: GetSessionToken, asOf?: string
     const { error } = await res.json().catch(() => ({ error: '' }));
     throw new Error(error || `Loads API error ${res.status}`);
   }
-  const data = await res.json();
+  const data = await apiJson<{ loads?: Load[]; lastSyncedAt?: string | null; snapshotAt?: string | null; lastSyncFailed?: unknown }>(res);
   return {
     loads: data.loads ?? [], lastSyncedAt: data.lastSyncedAt ?? null, snapshotAt: data.snapshotAt ?? null,
     lastSyncFailedCount: typeof data.lastSyncFailed === 'number' ? data.lastSyncFailed : null,

@@ -64,7 +64,7 @@ export default function ExceptionsView() {
           <CardContent>
             <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10"><tr className="text-muted-foreground text-xs border-b bg-muted/30">
+                <thead className="sticky top-0 z-10 bg-card"><tr className="text-muted-foreground text-xs border-b bg-muted/30">
                   <th className="text-left py-2 px-3">Load ID</th>
                   <th className="text-left py-2 px-3">Customer</th>
                   <th className="text-right py-2 px-3">Revenue</th>
@@ -97,7 +97,7 @@ export default function ExceptionsView() {
           <CardContent>
             <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10"><tr className="text-muted-foreground text-xs border-b bg-muted/30">
+                <thead className="sticky top-0 z-10 bg-card"><tr className="text-muted-foreground text-xs border-b bg-muted/30">
                   <th className="text-left py-2 px-3">Load ID</th>
                   <th className="text-left py-2 px-3">Missing Fields</th>
                 </tr></thead>

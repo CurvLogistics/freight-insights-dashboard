@@ -224,9 +224,9 @@ export default function ComparisonRankTable({ title, data, maxRows = 50, onRowCl
       <CardContent className="flex-1 p-0">
         <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
           <table className="w-full text-xs min-w-[1000px]">
-            <thead className="sticky top-0 z-20">
+            <thead className="sticky top-0 bg-card z-20">
               <tr className="bg-muted/50 border-b">
-                <th className="text-left px-3 py-1.5 text-muted-foreground" rowSpan={2}
+                <th className="text-left px-3 py-1.5 text-muted-foreground sticky left-0 z-30 border-r border-border/50 bg-[color-mix(in_srgb,hsl(var(--muted))_50%,hsl(var(--card)))]" rowSpan={2}
                   onClick={() => handleSort('name')}
                   style={{ cursor: 'pointer', minWidth: 160 }}>
                   <span className="inline-flex items-center gap-1">Name <SortIcon col="name" /></span>
@@ -271,10 +271,15 @@ export default function ComparisonRankTable({ title, data, maxRows = 50, onRowCl
                 rows.push(
                   <tr
                     key={r.name}
-                    className={`border-b border-border/50 transition-colors ${onRowClick ? 'cursor-pointer hover:bg-primary/5' : ''} ${selectedRow === r.name ? 'bg-primary/10 ring-1 ring-primary/20' : ''}`}
+                    className={`group border-b border-border/50 transition-colors ${onRowClick ? 'cursor-pointer hover:bg-primary/5' : ''} ${selectedRow === r.name ? 'bg-primary/10 ring-1 ring-primary/20' : ''}`}
                     onClick={() => onRowClick?.(r.name)}
                   >
-                    <td className="px-3 py-2 font-medium max-w-[200px] truncate" title={r.name}>{r.name}</td>
+                    <td
+                      className={`px-3 py-2 font-medium max-w-[200px] truncate sticky left-0 z-10 border-r border-border/50 ${selectedRow === r.name
+                        ? 'bg-[color-mix(in_srgb,hsl(var(--primary))_10%,hsl(var(--card)))]'
+                        : `bg-card ${onRowClick ? 'group-hover:bg-[color-mix(in_srgb,hsl(var(--primary))_5%,hsl(var(--card)))]' : ''}`}`}
+                      title={r.name}
+                    >{r.name}</td>
                     <td className="px-1 py-1 border-l border-border/30">
                       <div className="flex flex-wrap gap-0.5">
                         {r.flags.map(f => (

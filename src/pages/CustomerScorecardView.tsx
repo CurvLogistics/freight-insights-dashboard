@@ -338,7 +338,7 @@ export default function CustomerScorecardView() {
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
             <table className="w-full text-sm min-w-[1100px]">
-              <thead className="sticky top-0 z-10">
+              <thead className="sticky top-0 bg-card z-10">
                 <tr className="text-muted-foreground text-xs border-b bg-muted/30">
                   <SortTh k="name" label="Customer" align="left" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
                   <SortTh k="loads" label="Loads" align="right" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} w="70px" />
