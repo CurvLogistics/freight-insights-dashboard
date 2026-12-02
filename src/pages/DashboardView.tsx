@@ -33,7 +33,7 @@ const fmtKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$$
 const SHOW_BROKER_COMPARISON = false;
 
 export default function DashboardView() {
-  const { loads, prevLoads, compWindow, rawLoads, comparisonMode, viewMode, filters } = useData();
+  const { loads, prevLoads, compWindow, kpiPrev, rawLoads, comparisonMode, viewMode, filters } = useData();
   const [dashFilter, setDashFilter] = useState<Focus>(null);
 
   // A row click (customer / broker / lane) filters EVERY section on this page, including
@@ -48,13 +48,24 @@ export default function DashboardView() {
   const revenueNote = cur.pendingLoads ? `incl. ${fmtCompact(cur.pendingRevenue)} on ${cur.pendingLoads} ${pendingPlural} with no carrier cost yet` : undefined;
   const profitNote = cur.pendingLoads ? `excl. ${cur.pendingLoads} ${pendingPlural} with no carrier cost yet (${fmtCompact(cur.pendingRevenue)} revenue)` : undefined;
 
-  // Comparison period KPI metrics
+  // Comparison period KPI metrics: the same number of days right before (or the same dates last year).
+  // When the window is only mostly synced (e.g. Rolling 90 with history a few days short), totals are
+  // scaled up from the synced days so the cards still answer "is this number good?".
+  const kpiPrevLoads = useMemo(() => (kpiPrev ? applyFocus(kpiPrev.loads, dashFilter) : []), [kpiPrev, dashFilter]);
   const prevPeriodMetrics = useMemo(() => {
-        if (filteredPrevLoads.length === 0) return null;
-    const a = aggregate(filteredPrevLoads);
-    const modeLabel = comparisonMode === 'yoy' ? 'YoY' : 'vs prior';
-    return { revenue: a.revenue, profit: a.profit, margin: a.margin, loads: a.loads, modeLabel };
-  }, [filteredPrevLoads, comparisonMode]);
+    if (!kpiPrev || kpiPrevLoads.length === 0) return null;
+    const a = aggregate(kpiPrevLoads);
+    const k = kpiPrev.scale;
+    const modeLabel = comparisonMode === 'yoy' ? 'vs last year' : `vs prior ${kpiPrev.totalDays}d`;
+    const dates = `${formatUSDate(kpiPrev.range.start)} – ${formatUSDate(kpiPrev.range.end)}`;
+    const title = kpiPrev.coveredDays != null
+      ? `Compared with ${dates}. Only ${kpiPrev.coveredDays} of those ${kpiPrev.totalDays} days are synced, so loads, revenue and profit are scaled up to ${kpiPrev.totalDays} days (estimate). Margin % is not scaled.`
+      : `Compared with ${dates} (${kpiPrev.totalDays} days, same filters).`;
+    return {
+      revenue: a.revenue * k, profit: a.profit * k, margin: a.margin, loads: a.loads * k,
+      modeLabel: kpiPrev.coveredDays != null ? `${modeLabel} (est.)` : modeLabel, title,
+    };
+  }, [kpiPrev, kpiPrevLoads, comparisonMode]);
 
   // Build comparison rows for entities
   const buildComparisonRows = useCallback((
@@ -223,7 +234,16 @@ export default function DashboardView() {
         )}
       </div>
 
-      {!compWindow.covered && compWindow.reason && (
+      {!compWindow.covered && compWindow.partial && (
+        <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
+          <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-warning" />
+          <span>
+            {compLabel} ({formatUSDate(compWindow.range?.start)}–{formatUSDate(compWindow.range?.end)}) starts before our data ({formatUSDate(compWindow.dataStart)}).
+            {' '}The KPI cards compare against the {compWindow.partial.coveredDays} synced days, scaled to {compWindow.partial.totalDays} (marked “est.”); the tables below don’t show a comparison.
+          </span>
+        </div>
+      )}
+      {!compWindow.covered && !compWindow.partial && compWindow.reason && (
         <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
           <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-warning" />
           <span>No {compLabel} comparison: {compWindow.reason}</span>
@@ -241,15 +261,15 @@ export default function DashboardView() {
         />
         <KPICard title="Filtered Loads" value={totalLoads.toString()} icon={Package} color="primary"
           tip={METRIC_INFO.filteredLoads.text} tipSource={METRIC_INFO.filteredLoads.source}
-          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} />
+          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} />
         <KPICard title="Total Revenue" value={fmtKpi(totalRevenue)} exact={fmt(totalRevenue)} icon={DollarSign} color="primary" note={revenueNote}
           tip={METRIC_INFO.totalRevenue.text} tipSource={METRIC_INFO.totalRevenue.source}
-          comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} />
+          comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} />
         <KPICard title="Gross Profit" value={fmtKpi(totalProfit)} exact={fmt(totalProfit)} icon={totalProfit >= 0 ? TrendingUp : TrendingDown} color="accent" note={profitNote}
-          comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel}
+          comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           tip={METRIC_INFO.grossProfit.text} tipSource={METRIC_INFO.grossProfit.source} />
         <KPICard title="Margin %" value={pct(avgMargin)} icon={BarChart3} color="accent" note={profitNote}
-          comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel}
+          comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           tip={METRIC_INFO.marginPct.text} tipSource={METRIC_INFO.marginPct.source} />
       </div>
 
@@ -402,6 +422,8 @@ interface KPICardProps {
   isMargin?: boolean;
   isCount?: boolean;
   compLabel?: string;
+  /** Hover text on the change line: exact comparison dates (and scaling, if estimated). */
+  compTitle?: string;
   tip?: string;
   tipSource?: string;
   note?: string;
@@ -409,7 +431,7 @@ interface KPICardProps {
   exact?: string;
 }
 
-function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', tip, tipSource, note, exact }: KPICardProps) {
+function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', compTitle, tip, tipSource, note, exact }: KPICardProps) {
   let changeEl: React.ReactNode = null;
   if (comparison && comparison.previous > 0) {
     const diff = comparison.current - comparison.previous;
@@ -418,9 +440,9 @@ function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCoun
     const isNeutral = diff === 0;
     const colorClass = isNeutral ? 'text-muted-foreground' : isPositive ? 'text-success' : 'text-destructive';
     const arrow = isPositive ? '↑' : isNeutral ? '–' : '↓';
-    const absFmt = isMargin ? `${Math.abs(diff).toFixed(1)}pp` : isCount ? Math.abs(diff).toString() : fmtCompact(Math.abs(diff));
+    const absFmt = isMargin ? `${Math.abs(diff).toFixed(1)}pp` : isCount ? Math.round(Math.abs(diff)).toLocaleString('en-US') : fmtCompact(Math.abs(diff));
     changeEl = (
-      <p className={`text-xs font-medium mt-1 ${colorClass}`}>
+      <p className={`text-xs font-medium mt-1 cursor-help ${colorClass}`} title={compTitle}>
         {arrow} {isPositive ? '+' : diff < 0 ? '-' : ''}{absFmt} / {isPositive ? '+' : ''}{pctChange.toFixed(0)}% {compLabel}
       </p>
     );

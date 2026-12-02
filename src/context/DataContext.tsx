@@ -4,7 +4,7 @@ import { computeDataQuality, parseCSV, isActiveLoad } from '@/lib/computeLoads';
 import { useAuth } from '@clerk/react';
 import { fetchLoadsFromApi, fetchSnapshots, type SnapshotInfo } from '@/lib/loadsRepository';
 import { normalizeCityNames } from '@/lib/cityNames';
-import { getComparisonWindow, type ComparisonMode, type ComparisonWindow } from '@/lib/comparison';
+import { getComparisonWindow, daysIn, type ComparisonMode, type ComparisonWindow, type DateRange } from '@/lib/comparison';
 import {
   type Filters, type TimeframePreset, type ViewMode,
   getPresetRange, selectLoads, teamOf, ownerOf, dedupeLoads,
@@ -20,6 +20,12 @@ interface DataContextType {
   /** Comparison period, same filters. Empty when that window isn't fully synced. */
   prevLoads: ComputedLoad[];
   compWindow: ComparisonWindow;
+  /**
+   * Comparison for headline KPI totals. Same as prevLoads when the window is fully synced;
+   * when it is only mostly synced (compWindow.partial) it holds the synced days and a scale
+   * to apply to summed metrics. null = nothing to compare against.
+   */
+  kpiPrev: KpiPrev | null;
   dataQuality: DataQuality;
   filters: Filters;
   setFilters: React.Dispatch<React.SetStateAction<Filters>>;
@@ -50,6 +56,17 @@ interface DataContextType {
   refreshLoads: () => Promise<void>;
   resetFilters: () => void;
   filtersActive: boolean;
+}
+
+export interface KpiPrev {
+  loads: ComputedLoad[];
+  /** Multiply loads / revenue / profit by this (1 when fully synced). Never margin %. */
+  scale: number;
+  /** The full comparison window, e.g. 06/05–09/02 for Rolling 90 ending 12/01. */
+  range: DateRange;
+  /** Days actually synced, when fewer than the window length. */
+  coveredDays: number | null;
+  totalDays: number;
 }
 
 const DataContext = createContext<DataContextType | null>(null);
@@ -153,6 +170,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [rawLoads, filters, compWindow, viewMode],
   );
 
+  const kpiPrev = useMemo<KpiPrev | null>(() => {
+    const { range, covered, partial } = compWindow;
+    if (!range) return null;
+    if (covered) return { loads: prevLoads, scale: 1, range, coveredDays: null, totalDays: daysIn(range) };
+    if (!partial) return null;
+    return {
+      loads: selectLoads(rawLoads, filters, partial.range, viewMode),
+      scale: partial.scale, range, coveredDays: partial.coveredDays, totalDays: partial.totalDays,
+    };
+  }, [compWindow, prevLoads, rawLoads, filters, viewMode]);
+
   const dataQuality = useMemo(() => computeDataQuality(rawLoads), [rawLoads]);
 
   const importCSV = useCallback(async (text: string) => {
@@ -168,7 +196,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <DataContext.Provider value={{
-      rawLoads, loads, prevLoads, compWindow, dataQuality, filters, setFilters,
+      rawLoads, loads, prevLoads, compWindow, kpiPrev, dataQuality, filters, setFilters,
       currentView, setCurrentView, importCSV, importBusy, teams, owners, equipmentTypes,
       comparisonMode, setComparisonMode, timeframePreset, setTimeframePreset,
       viewMode, setViewMode, dataSource, dataLoading, dataError, lastSyncedAt, lastSyncFailedCount,

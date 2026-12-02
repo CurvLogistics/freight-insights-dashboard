@@ -14,7 +14,25 @@ export interface ComparisonWindow {
   dataStart: string;
   /** Plain-English reason when not covered (shown in the UI). */
   reason: string | null;
+  /**
+   * Set when the window is NOT fully covered but at least MIN_PARTIAL_COVERAGE of its days are.
+   * Headline KPI totals can then compare against the synced days scaled up to the full length,
+   * instead of showing no comparison at all (e.g. Rolling 90 when history is 4 days short).
+   */
+  partial: PartialComparison | null;
 }
+
+export interface PartialComparison {
+  /** The synced part of the comparison window (dataStart..range.end). */
+  range: DateRange;
+  coveredDays: number;
+  totalDays: number;
+  /** Multiply summed metrics (loads, revenue, profit) by this; never ratios like margin %. */
+  scale: number;
+}
+
+/** Below this share of synced days we don't compare at all — the estimate would be too rough. */
+export const MIN_PARTIAL_COVERAGE = 0.8;
 
 const DAY_MS = 86_400_000;
 
@@ -24,6 +42,10 @@ function toMs(d: string) {
 }
 function toISO(ms: number) {
   return new Date(ms).toISOString().slice(0, 10);
+}
+/** Inclusive day count of a range. */
+export function daysIn(r: DateRange) {
+  return Math.round((toMs(r.end) - toMs(r.start)) / DAY_MS) + 1;
 }
 function shiftYears(d: string, years: number) {
   const dt = new Date(toMs(d));
@@ -60,7 +82,7 @@ export function getComparisonRange(current: DateRange, mode: ComparisonMode): Da
   if (!current.start || !current.end || current.end < current.start) return null;
   if (mode === 'yoy') return { start: shiftYears(current.start, -1), end: shiftYears(current.end, -1) };
   const startMs = toMs(current.start);
-  const days = Math.round((toMs(current.end) - startMs) / DAY_MS) + 1;
+  const days = daysIn(current);
   const prevEnd = startMs - DAY_MS;
   return { start: toISO(prevEnd - (days - 1) * DAY_MS), end: toISO(prevEnd) };
 }
@@ -70,23 +92,30 @@ export function getComparisonRange(current: DateRange, mode: ComparisonMode): Da
  * against a partially-synced window: before, the range was silently clamped to
  * the first synced day, so "same period last year" compared a full period to a
  * few days (or nothing) and the % changes were meaningless.
+ * Exception: when ≥ MIN_PARTIAL_COVERAGE of the days are synced, `partial` says how to
+ * compare headline totals against those days scaled to full length (see DataContext.kpiPrev).
  */
 export function getComparisonWindow(current: DateRange, mode: ComparisonMode, rawLoads: Load[]): ComparisonWindow {
   const range = getComparisonRange(current, mode);
   const { min } = getDatasetBounds(rawLoads);
-  if (!range) return { range: null, covered: false, dataStart: min, reason: 'Pick a valid date range to compare.' };
-  if (!min) return { range, covered: false, dataStart: min, reason: 'No synced data yet.' };
+  if (!range) return { range: null, covered: false, dataStart: min, reason: 'Pick a valid date range to compare.', partial: null };
+  if (!min) return { range, covered: false, dataStart: min, reason: 'No synced data yet.', partial: null };
   if (range.start < min) {
     const label = mode === 'yoy' ? 'Same period last year' : 'Prior period';
+    const totalDays = daysIn(range);
+    const coveredDays = range.end >= min ? daysIn({ start: min, end: range.end }) : 0;
+    const partial: PartialComparison | null = coveredDays / totalDays >= MIN_PARTIAL_COVERAGE
+      ? { range: { start: min, end: range.end }, coveredDays, totalDays, scale: totalDays / coveredDays }
+      : null;
     return {
-      range, covered: false, dataStart: min,
+      range, covered: false, dataStart: min, partial,
       reason: `${label} (${formatUSDate(range.start)}–${formatUSDate(range.end)}) is before our data starts (${formatUSDate(min)}). ` +
         (mode === 'yoy'
           ? 'Turvo’s API only returns the last 180 days — import a historical Turvo export in Settings to enable year-over-year.'
           : 'Pick a shorter date range or backfill more history in Settings.'),
     };
   }
-  return { range, covered: true, dataStart: min, reason: null };
+  return { range, covered: true, dataStart: min, reason: null, partial: null };
 }
 
 export function inRange(l: Load, r: DateRange) {
