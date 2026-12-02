@@ -169,7 +169,7 @@ export default function InsightsView() {
   const presetLabels: Record<string, string> = { rolling7: 'Rolling 7', rolling30: 'Rolling 30', mtd: 'MTD', qtd: 'QTD', ytd: 'YTD', custom: 'Custom' };
   const compLabels: Record<string, string> = { prior: 'vs Prior', yoy: 'vs YoY' };
   const ctx = [presetLabels[timeframePreset] || 'Custom', compLabels[comparisonMode] || 'vs Prior'];
-  if (filters.owner !== 'all') ctx.push(filters.owner);
+  if (filters.owners.length > 0) ctx.push(filters.owners.length <= 2 ? filters.owners.join(' + ') : `${filters.owners.length} people`);
   if (filters.excludedTeams.length > 0) ctx.push(`Excl. ${filters.excludedTeams.join(', ')}`);
   if (filters.equipmentType !== 'all') ctx.push(filters.equipmentType);
 

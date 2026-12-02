@@ -156,7 +156,7 @@ export default function BusinessIntelligence(props: BusinessIntelligenceProps = 
     .filter(l => l.loads >= MIN_COMPRESSION_LOADS && l.loadsPrev >= MIN_COMPRESSION_LOADS && l.marginDelta < 0)
     .sort((a, b) => a.marginDelta - b.marginDelta);
   // Same scaling as the rank tables: a fixed 10 left this empty on short ranges.
-  const minActionLoads = filters.owner === 'all' ? minRankLoads(filters.dateRange) : Math.min(3, minRankLoads(filters.dateRange));
+  const minActionLoads = filters.owners.length === 0 ? minRankLoads(filters.dateRange) : Math.min(3, minRankLoads(filters.dateRange));
   const actionNeeded = lanes.filter(l => l.actions.length > 0 && l.loads >= minActionLoads).sort((a, b) => a.marginCur - b.marginCur).slice(0, 15);
 
   const colorCls = (v: number, invert = false) => {

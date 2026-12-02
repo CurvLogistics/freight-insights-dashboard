@@ -9,7 +9,8 @@ export type ViewMode = 'booked' | 'locked';
 export interface Filters {
   dateRange: DateRange;
   excludedTeams: string[];
-  owner: string;
+    /** Brokers to include (combined totals). Empty = whole team. */
+  owners: string[];
   equipmentType: string;
   search: string;
 }
@@ -133,7 +134,7 @@ export const minRankLoads = (r: DateRange) => (daysInRange(r) >= 28 ? 10 : daysI
 export function matchesFilters(l: Load, f: Filters): boolean {
   if (!isActiveLoad(l)) return false;
   if (f.excludedTeams.includes(teamOf(l))) return false;
-  if (f.owner !== 'all' && ownerOf(l) !== f.owner) return false;
+  if (f.owners.length > 0 && !f.owners.includes(ownerOf(l))) return false;
   if (f.equipmentType !== 'all' && l.equipmentType !== f.equipmentType) return false;
   if (f.search) {
     const s = f.search.toLowerCase();

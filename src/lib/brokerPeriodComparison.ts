@@ -48,7 +48,7 @@ export function brokerPeriodComparison(
   const current = getPresetRange(kind, end)!;
   const win = getComparisonWindow(current, MODE[kind], raw);
   // Ignore the toolbar's broker filter: we always want this person's loads.
-  const f: Filters = { ...filters, owner: 'all' };
+  const f: Filters = { ...filters, owners: [] };
   const mine = (ls: ComputedLoad[]) => ls.filter(l => ownerOf(l) === broker);
 
   const curLoads = mine(selectLoads(raw, f, current, viewMode));

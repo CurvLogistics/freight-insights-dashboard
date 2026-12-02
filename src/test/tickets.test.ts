@@ -24,7 +24,7 @@ const rescheduled = (extra: Partial<Load>): Load => ({
   onTimeDelivery: 'Late', deliveryRescheduled: true, appointmentShiftHours: 24, ...extra,
 });
 
-const baseFilters: Filters = { dateRange: { start: '2026-10-01', end: '2026-10-07' }, excludedTeams: [], owner: 'all', equipmentType: 'all', search: '' };
+const baseFilters: Filters = { dateRange: { start: '2026-10-01', end: '2026-10-07' }, excludedTeams: [], owners: [], equipmentType: 'all', search: '' };
 const mk = (id: string, extra: Partial<Load> = {}): Load => ({
   loadId: id, shipmentStatus: 'Delivered', pickupDate: '2026-10-03', revenue: 1000, carrierCost: 800,
   originCity: 'Hutchins', originState: 'TX', destinationCity: 'Bronx', destinationState: 'NY', ...extra,
@@ -95,7 +95,7 @@ describe('Lane Volatility', () => {
     { loadId: '3', broker: 'Ben', revenue: 5000, carrierCost: 1000, ...lane },
   ];
   const ownerFilter = (owner: string): Filters =>
-    ({ dateRange: { start: '', end: '' }, excludedTeams: [], owner, equipmentType: 'all', search: '' });
+    ({ dateRange: { start: '', end: '' }, excludedTeams: [], owners: [owner], equipmentType: 'all', search: '' });
 
   it('averages the lane for the selected owner (global owner filter)', () => {
     const rows = buildLaneVolatility(loads.filter(l => matchesFilters(l, ownerFilter('Ana'))));
@@ -415,7 +415,7 @@ describe('Katzman report: business-time snapshot label', () => {
 });
 
 describe('Productivity period comparison', () => {
-  const f: Filters = { ...baseFilters, owner: 'Someone Else' };
+  const f: Filters = { ...baseFilters, owners: ['Someone Else'] };
   const raw: Load[] = [
     mk('C1', { broker: 'Ana', customerName: 'Acme', pickupDate: '2026-10-20', revenue: 2000, carrierCost: 1500 }),
     mk('C2', { broker: 'Ana', customerName: 'Fresh Co', pickupDate: '2026-10-25' }),
@@ -559,5 +559,27 @@ describe('QA: split-billed loads credit every customer (CL-27434, CL-27601)', ()
     const parts = applyFocus([split, single], { type: 'customer', value: 'GREENPOINT DISTRIBUTIO' });
     expect(parts).toHaveLength(1);
     expect(parts[0].revenue).toBe(5346);
+  });
+});
+
+describe('Multi-select people filter', () => {
+  const f = (owners: string[]): Filters => ({ dateRange: { start: '', end: '' }, excludedTeams: [], owners, equipmentType: 'all', search: '' });
+  const raw = [
+    { loadId: 'a', broker: 'Ana', revenue: 1000, carrierCost: 800 },
+    { loadId: 'b', broker: 'Ben', revenue: 2000, carrierCost: 1500 },
+    { loadId: 'c', broker: 'Cleo', revenue: 4000, carrierCost: 3000 },
+    { loadId: 'd', broker: '', revenue: 500, carrierCost: 400 },
+  ] as unknown as Load[];
+
+  it('no one selected = whole team', () => {
+    expect(raw.filter(l => matchesFilters(l, f([])))).toHaveLength(4);
+  });
+  it('several people = their loads combined', () => {
+    const picked = raw.filter(l => matchesFilters(l, f(['Ana', 'Cleo'])));
+    expect(picked.map(l => l.loadId)).toEqual(['a', 'c']);
+    expect(picked.reduce((s, l) => s + (l.revenue ?? 0), 0)).toBe(5000);
+  });
+  it('"Unassigned" can be picked like a person', () => {
+    expect(raw.filter(l => matchesFilters(l, f(['Unassigned']))).map(l => l.loadId)).toEqual(['d']);
   });
 });

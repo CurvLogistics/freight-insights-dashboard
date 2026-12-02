@@ -9,6 +9,7 @@ import { useRole } from '@/auth/useRole';
 import { isActiveLoad } from '@/lib/computeLoads';
 import DateInputUS from '@/components/DateInputUS';
 import TeamFilter from '@/components/TeamFilter';
+import PeopleFilter from '@/components/PeopleFilter';
 import { VIEW_MODE_HELP } from '@/lib/filters';
 import { formatBusinessDateTime } from '@/lib/dates';
 import { usePendingUsers } from '@/hooks/usePendingUsers';
@@ -231,14 +232,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </SelectContent>
             </Select>
 
-            {/* Account owner: default whole team */}
-            <Select value={filters.owner} onValueChange={v => setFilters(f => ({ ...f, owner: v }))}>
-              <SelectTrigger className="h-9 w-40 text-xs"><SelectValue placeholder="Account owner" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Whole team</SelectItem>
-                {owners.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            {/* Account owners: none selected = whole team; several = combined totals */}
+            <PeopleFilter
+              people={owners}
+              selected={filters.owners}
+              onChange={owners => setFilters(f => ({ ...f, owners }))}
+            />
 
             {/* Teams: include / exclude */}
             <TeamFilter

@@ -81,7 +81,7 @@ const DEFAULT_PRESET: TimeframePreset = 'rolling30';
 const makeDefaultFilters = (): Filters => ({
   dateRange: getPresetRange(DEFAULT_PRESET)!, // yesterday back 30 full days
   excludedTeams: [],
-  owner: 'all',
+  owners: [],
   equipmentType: 'all',
   search: '',
 });
@@ -146,7 +146,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const defaults = makeDefaultFilters();
   const filtersActive =
     filters.dateRange.start !== defaults.dateRange.start || filters.dateRange.end !== defaults.dateRange.end ||
-    filters.excludedTeams.length > 0 || filters.owner !== 'all' ||
+    filters.excludedTeams.length > 0 || filters.owners.length > 0 || 
     filters.equipmentType !== 'all' || filters.search !== '' ||
     timeframePreset !== DEFAULT_PRESET || comparisonMode !== 'prior' || viewMode !== 'booked';
 
