@@ -8,10 +8,11 @@ import { triggerSync, importHistoricalLoads } from '@/lib/loadsRepository';
 import { useRole } from '@/auth/useRole';
 import UsersRolesCard from '@/components/UsersRolesCard';
 import RolesPermissionsCard from '@/components/RolesPermissionsCard';
-import { parseCSV, isActiveLoad } from '@/lib/computeLoads';
+import { isActiveLoad } from '@/lib/computeLoads';
 import { getDatasetBounds } from '@/lib/comparison';
 import { Loader2, AlertTriangle, RefreshCw, Download, Database, History, Upload } from 'lucide-react';
 import { formatUSDate, formatUSDateTime } from '@/lib/dates';
+import { checkHistoryCsv, REQUIRED_HISTORY_COLUMNS } from '@/lib/historyImport';
 
 const sourceLabels = {
   turvo: 'Turvo (daily API sync)',
@@ -122,18 +123,25 @@ function HistoryImportCard() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const { min } = getDatasetBounds(rawLoads);
+  const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const handleFile = async (file: File) => {
     setBusy(true);
-    setMessage('Reading file…');
+    setError(null);
+    setWarnings([]);
+    setMessage(`Reading ${file.name}…`);
     try {
-      const parsed = parseCSV(await file.text()).filter(l => !l.loadId.startsWith('AUTO-'));
-      if (parsed.length === 0) throw new Error('No loads found. Check the file has a Load / Shipment ID column.');
-      const { added, skipped } = await importHistoricalLoads(getToken, parsed, (d, t) => setMessage(`Uploading ${d.toLocaleString('en-US')} / ${t.toLocaleString('en-US')}…`));
+      // Check the file before uploading anything: it needs IDs, dates and real revenue / cost.
+      const check = checkHistoryCsv(await file.text());
+      if (check.error) { setMessage(null); setError(check.error); return; }
+      setWarnings(check.warnings);
+      const { added, skipped } = await importHistoricalLoads(getToken, check.loads, (d, t) => setMessage(`Uploading ${d.toLocaleString('en-US')} / ${t.toLocaleString('en-US')}…`));
       setMessage(`Added ${added.toLocaleString('en-US')} historical loads (${skipped.toLocaleString('en-US')} already synced from Turvo were kept as-is).`);
       await refreshLoads();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Import failed');
+      setMessage(null);
+      setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
       setBusy(false);
     }
@@ -172,7 +180,16 @@ function HistoryImportCard() {
           Data currently starts {min ? formatUSDate(min) : '—'}.
           {' '}Year-over-year works for any range whose last-year dates are on or after that day.
         </p>
+        <p className="text-xs text-muted-foreground">The export needs: {REQUIRED_HISTORY_COLUMNS}</p>
         {message && <p className="text-xs text-muted-foreground">{message}</p>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>Can’t import this file</AlertTitle>
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
+        )}
+        {warnings.map(w => <p key={w} className="text-xs text-warning">{w}</p>)}
       </CardContent>
     </Card>
   );

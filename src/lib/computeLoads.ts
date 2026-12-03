@@ -182,7 +182,7 @@ export function parseCSV(text: string): Load[] {
   const lines = text.trim().split(/\r?\n/);
 
   if (lines.length < 2) return [];
-  const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/[\s/]+/g, '_'));
+  const headers = parseCSVLine(lines[0].replace(/^\uFEFF/, '')).map(normalizeCsvHeader);
 
   const fieldMap: Record<string, keyof Load> = {
     load_id: 'loadId', loadid: 'loadId', shipment_id: 'loadId', shipmentid: 'loadId',
@@ -200,15 +200,18 @@ export function parseCSV(text: string): Load[] {
     delivery_date: 'deliveryDate', deliverydate: 'deliveryDate', delivery: 'deliveryDate',
     scheduled_pickup: 'scheduledPickupDate', scheduled_pickup_date: 'scheduledPickupDate',
     scheduled_delivery: 'scheduledDeliveryDate', scheduled_delivery_date: 'scheduledDeliveryDate',
-    revenue: 'revenue', customer_bill: 'revenue',
-    carrier_cost: 'carrierCost', carriercost: 'carrierCost', cost: 'carrierCost', carrier_and_other_pay: 'carrierCost',
+    revenue: 'revenue', customer_bill: 'revenue', netrevenue: 'revenue', net_revenue: 'revenue',
+    total_revenue: 'revenue', customer_total: 'revenue',    carrier_cost: 'carrierCost',  netcarriercosts: 'carrierCost', 
+    net_carrier_costs: 'carrierCost', carrier_total: 'carrierCost', carriercost: 'carrierCost', cost: 'carrierCost', carrier_and_other_pay: 'carrierCost',
     ready_to_bill_date: 'readyToBillDate', readytobilldate: 'readyToBillDate', ready_to_bill: 'readyToBillDate',
     invoice_sent_date: 'invoiceSentDate', invoicesentdate: 'invoiceSentDate', invoice_sent: 'invoiceSentDate',
     service_reason: 'serviceReason', servicereason: 'serviceReason',
+    customid: 'loadId', custom_id: 'loadId', externalid: 'loadId', external_id: 'loadId',
   };
 
+  // "City, ST" or "City, ST, US" in one column.
   const locationMap: Record<string, 'origin' | 'destination'> = {
-    origin: 'origin', destination: 'destination',
+    origin: 'origin', destination: 'destination', lanestart: 'origin', lane_start: 'origin', laneend: 'destination', lane_end: 'destination',
   };
 
   return lines.slice(1).filter(l => l.trim()).map(line => {
@@ -244,6 +247,9 @@ export function parseCSV(text: string): Load[] {
     return load as Load;
   });
 }
+
+/** "Pickup Date" / "pickup-date" / "Pickup Date " → "pickup_date". */
+export const normalizeCsvHeader = (h: string) => h.trim().toLowerCase().replace(/[\s/-]+/g, '_');
 
 function parseCSVLine(line: string): string[] {
   const result: string[] = [];
