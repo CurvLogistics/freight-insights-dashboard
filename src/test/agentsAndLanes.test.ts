@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import type { ComputedLoad } from '@/types/loads';
+import type { ComputedLoad, Load } from '@/types/loads';
+import type { Filters } from '@/lib/filters';
+import { brokerRangeComparison } from '@/lib/brokerPeriodComparison';
 import { canonicalBroker, mergeBrokerAliases } from '@/lib/brokerNames';
 import { topLanesByVolume } from '@/lib/topLanes';
 
@@ -43,5 +45,31 @@ describe('Top lanes by volume', () => {
   });
   it('respects the limit', () => {
     expect(topLanesByVolume(loads, 1)).toHaveLength(1);
+  });
+});
+
+describe('Productivity: compare any two date ranges for one person', () => {
+  const mk = (id: string, broker: string, date: string, customerName: string, revenue = 1000) =>
+    ({ loadId: id, broker, scheduledPickupDate: date, shipmentStatus: 'Delivered', customerName, revenue, carrierCost: 800,
+       originCity: 'Pharr', originState: 'TX', destinationCity: 'Bronx', destinationState: 'NY' } as unknown as Load);
+  const raw = [
+    mk('1', 'Ana', '2026-10-05', 'Acme'), mk('2', 'Ana', '2026-10-06', 'Acme'), mk('3', 'Ben', '2026-10-06', 'Acme'),
+    mk('4', 'Ana', '2026-09-05', 'Acme'), mk('5', 'Ana', '2026-09-06', 'Fresh Co', 3000),
+  ];
+  const f: Filters = { dateRange: { start: '', end: '' }, excludedTeams: [], owners: ['Ben'], equipmentType: 'all', search: '' };
+
+  it('totals and customers for both ranges, ignoring the toolbar people filter', () => {
+    const c = brokerRangeComparison(raw, f, 'booked', 'Ana', { start: '2026-10-01', end: '2026-10-31' }, { start: '2026-09-05', end: '2026-09-30' });
+    expect(c.cur.loads).toBe(2);
+    expect(c.prev.loads).toBe(2);
+    expect(c.prev.revenue).toBe(4000);
+    expect(c.customers.find(r => r.name === 'Fresh Co')?.status).toBe('lost');
+    expect(c.customers.find(r => r.name === 'Acme')?.status).toBe('both');
+    expect(c.previousComplete).toBe(true);
+  });
+  it('flags a comparison period that starts before synced data', () => {
+    const c = brokerRangeComparison(raw, f, 'booked', 'Ana', { start: '2026-10-01', end: '2026-10-31' }, { start: '2026-08-01', end: '2026-08-31' });
+    expect(c.previousComplete).toBe(false);
+    expect(c.prev.loads).toBe(0);
   });
 });

@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { useData } from '@/context/DataContext';
 import { Badge } from '@/components/ui/badge';
 import { formatUSDate } from '@/lib/dates';
-import { brokerPeriodComparison, PERIOD_LABEL, type PeriodKind, type CustomerComparisonRow } from '@/lib/brokerPeriodComparison';
-import type { Agg } from '@/lib/filters';
+import { brokerPeriodComparison, brokerRangeComparison, PERIOD_LABEL, type PeriodKind, type CustomerComparisonRow } from '@/lib/brokerPeriodComparison';
+import { daysInRange, type Agg } from '@/lib/filters';
+import { getComparisonRange, type ComparisonMode, type DateRange } from '@/lib/comparison';
+import DateInputUS from '@/components/DateInputUS';
 
 const fmt = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const marginCls = (m: number) => (m >= 15 ? 'text-success' : m >= 10 ? 'text-warning' : 'text-destructive');
@@ -140,6 +142,77 @@ export default function BrokerPeriodComparison({ broker, kind }: { broker: strin
       )}
       <Totals cur={c.cur} prev={c.prev} hasPrev={hasPrev} />
       <CustomerTable rows={hasPrev ? c.customers : c.customers.filter(r => r.cur.loads > 0)} hasPrev={hasPrev} />
+    </div>
+  );
+}
+
+/**
+ * Pick any two date ranges and compare one broker's numbers (Productivity → "Compare dates").
+ * Starts with the toolbar's date range vs the previous period of the same length.
+ */
+export function BrokerCustomComparison({ broker }: { broker: string }) {
+  const { rawLoads, filters, viewMode } = useData();
+  const [current, setCurrent] = useState<DateRange>(filters.dateRange);
+  const [previous, setPrevious] = useState<DateRange>(() => getComparisonRange(filters.dateRange, 'prior') ?? filters.dateRange);
+
+  const invalid = (r: DateRange) => !r.start || !r.end || r.end < r.start;
+  const error = invalid(current) ? 'This period: the start date must be on or before the end date.'
+    : invalid(previous) ? 'Compared to: the start date must be on or before the end date.' : null;
+
+  const c = useMemo(
+    () => (error ? null : brokerRangeComparison(rawLoads, filters, viewMode, broker, current, previous)),
+    [error, rawLoads, filters, viewMode, broker, current, previous],
+  );
+
+  /** Sets "Compared to" from "This period": same length right before it, or the same dates last year. */
+  const comparePreset = (mode: ComparisonMode) => {
+    const r = getComparisonRange(current, mode);
+    if (r) setPrevious(r);
+  };
+  const row = (label: string, r: DateRange, set: (r: DateRange) => void) => (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <span className="font-medium w-24">{label}</span>
+      <DateInputUS value={r.start} onChange={start => set({ ...r, start })} className="w-36" />
+      <span className="text-muted-foreground">to</span>
+      <DateInputUS value={r.end} onChange={end => set({ ...r, end })} className="w-36" />
+      <span className="text-muted-foreground ml-1">({invalid(r) ? '—' : daysInRange(r)} days)</span>
+    </div>
+  );
+  const btn = 'px-2 py-1 rounded text-xs bg-muted text-muted-foreground hover:text-foreground';
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        {row('This period', current, setCurrent)}
+        {row('Compared to', previous, setPrevious)}
+        <div className="flex flex-wrap gap-1 pt-1">
+          <button type="button" className={btn} onClick={() => comparePreset('prior')}>Previous period</button>
+          <button type="button" className={btn} onClick={() => comparePreset('yoy')}>Same period last year</button>
+          <button type="button" className={btn} onClick={() => {
+            setCurrent(filters.dateRange);
+            setPrevious(getComparisonRange(filters.dateRange, 'prior') ?? filters.dateRange);
+          }}>Reset to toolbar dates</button>
+        </div>
+        <p className="text-xs text-muted-foreground">Other toolbar filters (teams, equipment, search, Booked/Locked) still apply.</p>
+      </div>
+
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      {c && !c.previousComplete && (
+        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+          Synced data starts {formatUSDate(c.dataStart)}, so the “Compared to” period is incomplete and its numbers are too low.
+        </div>
+      )}
+      {c && daysInRange(current) !== daysInRange(previous) && (
+        <p className="text-xs text-muted-foreground">
+          The two periods have different lengths ({daysInRange(current)} vs {daysInRange(previous)} days), so totals aren’t like for like.
+        </p>
+      )}
+      {c && (
+        <>
+          <Totals cur={c.cur} prev={c.prev} hasPrev />
+          <CustomerTable rows={c.customers} hasPrev />
+        </>
+      )}
     </div>
   );
 }

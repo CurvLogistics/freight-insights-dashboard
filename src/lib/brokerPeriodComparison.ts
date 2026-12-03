@@ -1,5 +1,5 @@
 import type { Load, ComputedLoad } from '@/types/loads';
-import { getComparisonWindow, type DateRange, type ComparisonMode } from '@/lib/comparison';
+import { getComparisonWindow, getDatasetBounds, type DateRange, type ComparisonMode } from '@/lib/comparison';
 import {
   aggregate, customerOf, getPresetRange, ownerOf, selectLoads, businessYesterday,
   type Agg, type Filters, type ViewMode,
@@ -54,6 +54,43 @@ export function brokerPeriodComparison(
   const curLoads = mine(selectLoads(raw, f, current, viewMode));
   const prevLoads = win.covered && win.range ? mine(selectLoads(raw, f, win.range, viewMode)) : [];
 
+  return {
+    kind, current, previous: win.range, covered: win.covered, reason: win.reason, dataStart: win.dataStart,
+    ...compareLoads(curLoads, prevLoads),
+  };
+}
+
+export interface BrokerRangeComparison {
+  current: DateRange;
+  previous: DateRange;
+  /** Earliest synced shipment date. */
+  dataStart: string;
+  /** False when the comparison period starts before synced data, so its numbers are incomplete. */
+  previousComplete: boolean;
+  cur: Agg;
+  prev: Agg;
+  customers: CustomerComparisonRow[];
+}
+
+/**
+ * One broker's numbers for any two date ranges the user picks (Productivity → "Compare dates").
+ * Same rules as brokerPeriodComparison: the toolbar's people filter is ignored (we want this person),
+ * every other filter and the Booked/Locked toggle still apply. The ranges can differ in length.
+ */
+export function brokerRangeComparison(
+  raw: Load[], filters: Filters, viewMode: ViewMode, broker: string, current: DateRange, previous: DateRange,
+): BrokerRangeComparison {
+  const f: Filters = { ...filters, owners: [] };
+  const mine = (ls: ComputedLoad[]) => ls.filter(l => ownerOf(l) === broker);
+  const { min } = getDatasetBounds(raw);
+  return {
+    current, previous, dataStart: min, previousComplete: !!min && previous.start >= min,
+    ...compareLoads(mine(selectLoads(raw, f, current, viewMode)), mine(selectLoads(raw, f, previous, viewMode))),
+  };
+}
+
+/** Totals for both periods plus a per-customer comparison (new / lost / both). */
+function compareLoads(curLoads: ComputedLoad[], prevLoads: ComputedLoad[]): { cur: Agg; prev: Agg; customers: CustomerComparisonRow[] } {
   const byCustomer = (ls: ComputedLoad[]) => {
     const m = new Map<string, ComputedLoad[]>();
     for (const l of ls) { const k = customerOf(l); const a = m.get(k); if (a) a.push(l); else m.set(k, [l]); }
@@ -75,8 +112,5 @@ export function brokerPeriodComparison(
     })
     .sort((a, b) => b.cur.revenue - a.cur.revenue || b.prev.revenue - a.prev.revenue);
 
-  return {
-    kind, current, previous: win.range, covered: win.covered, reason: win.reason, dataStart: win.dataStart,
-    cur: aggregate(curLoads), prev: aggregate(prevLoads), customers,
-  };
+  return { cur: aggregate(curLoads), prev: aggregate(prevLoads), customers };
 }

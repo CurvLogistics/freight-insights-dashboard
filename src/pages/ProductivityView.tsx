@@ -4,7 +4,7 @@ import { useData } from '@/context/DataContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import BrokerPeriodComparison from '@/components/BrokerPeriodComparison';
+import BrokerPeriodComparison, { BrokerCustomComparison } from '@/components/BrokerPeriodComparison';
 import InfoTip from '@/components/InfoTip';
 import { DataTrustBadge } from '@/components/DataTrust';
 import { brokerDrilldown, MIN_LANE_LOADS, type DrillRow, type StateRow } from '@/lib/brokerDrilldown';
@@ -100,6 +100,7 @@ export default function ProductivityView() {
                 <TabsTrigger value="range">Selected range</TabsTrigger>
                 <TabsTrigger value="rolling30">Last 30 days</TabsTrigger>
                 <TabsTrigger value="ytd">Year to date</TabsTrigger>
+                <TabsTrigger value="custom">Compare dates</TabsTrigger>
               </TabsList>
 
               <TabsContent value="range" className="mt-4">
@@ -132,6 +133,10 @@ export default function ProductivityView() {
 
               <TabsContent value="ytd" className="mt-4">
                 <BrokerPeriodComparison broker={selected} kind="ytd" />
+              </TabsContent>
+
+              <TabsContent value="custom" className="mt-4">
+                <BrokerCustomComparison broker={selected} />
               </TabsContent>
             </Tabs>
           )}
