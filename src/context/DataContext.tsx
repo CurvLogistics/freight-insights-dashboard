@@ -4,6 +4,7 @@ import { computeDataQuality, parseCSV, isActiveLoad } from '@/lib/computeLoads';
 import { useAuth } from '@clerk/react';
 import { fetchLoadsFromApi, fetchSnapshots, type SnapshotInfo } from '@/lib/loadsRepository';
 import { normalizeCityNames } from '@/lib/cityNames';
+import { mergeBrokerAliases } from '@/lib/brokerNames';
 import { getComparisonWindow, daysIn, type ComparisonMode, type ComparisonWindow, type DateRange } from '@/lib/comparison';
 import {
   type Filters, type TimeframePreset, type ViewMode,
@@ -110,7 +111,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     try {
       const { loads: apiLoads, lastSyncedAt: synced, snapshotAt: snap, lastSyncFailedCount: failed } = await fetchLoadsFromApi(getToken, asOf);
       // One spelling per city ("The Bronx" / "Bronx"), so a lane is never split in two (RPT-19).
-      setRawLoads(normalizeCityNames(dedupeLoads(apiLoads)));
+      setRawLoads(normalizeCityNames(mergeBrokerAliases(dedupeLoads(apiLoads))));
       setDataSource(apiLoads.length > 0 ? 'turvo' : 'none');
       setLastSyncedAt(synced);
       setLastSyncFailedCount(failed);
@@ -190,7 +191,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setDataError(null);
-    setRawLoads(normalizeCityNames(parsed));
+    setRawLoads(normalizeCityNames(mergeBrokerAliases(parsed)));
     setDataSource('csv');
   }, []);
 

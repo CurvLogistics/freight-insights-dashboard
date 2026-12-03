@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +10,7 @@ import { isScored, UNKNOWN_LANE } from '@/lib/computeLoads';
 import { summarizeOtd, type OtdSummary } from '@/lib/delayReasons';
 import { DataTrustBadge, DataWarnings } from '@/components/DataTrust';
 import { businessTodayDate, customerShares, customerPart } from '@/lib/filters';
-import { KPICard, MiniCard, otpColor } from '@/components/ScorecardCards';
+import { KPICard, MiniCard, otpColor, comparisonText, type KpiChange } from '@/components/ScorecardCards';
 import { METRIC_INFO, type MetricInfo } from '@/lib/metricInfo';
 
 const fmt = (n?: number | null) => n != null ? `$${Math.round(n).toLocaleString('en-US')}` : '—';
@@ -64,8 +64,20 @@ interface CustomerRow {
 
 const STALE_DAYS = 30;
 
+/** Summary-bar totals over all customer rows. */
+function customerTotals(customers: CustomerRow[]) {
+  const t = { loads: 0, revenue: 0, cost: 0, customers: 0, lanes: new Set<string>() };
+  customers.forEach(c => {
+    t.loads += c.loads; t.revenue += c.revenue; t.cost += c.cost; t.customers++;
+    c.lanes.forEach(l => t.lanes.add(l.lane));
+  });
+  const profit = t.revenue - t.cost;
+  const margin = t.revenue > 0 ? (profit / t.revenue) * 100 : 0;
+  return { ...t, profit, margin, activeLanes: t.lanes.size };
+}
+
 export default function CustomerScorecardView() {
-  const { loads } = useData();
+  const { loads, kpiPrev, comparisonMode } = useData();
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('revenue');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -88,12 +100,12 @@ export default function CustomerScorecardView() {
     return [...regions].sort();
   }, [loads]);
 
-  const regionLoads = useMemo(() => {
-    if (regionFilter === 'all') return loads;
-    return loads.filter(l => getRegion(l.originState) === regionFilter || getRegion(l.destinationState) === regionFilter);
-  }, [loads, regionFilter]);
+  const inRegion = useCallback((l: ComputedLoad) =>
+    regionFilter === 'all' || getRegion(l.originState) === regionFilter || getRegion(l.destinationState) === regionFilter, [regionFilter]);
+  const regionLoads = useMemo(() => loads.filter(inRegion), [loads, inRegion]);
 
-  const customers = useMemo(() => {
+  // Row builder as a function so the comparison period goes through exactly the same logic.
+  const buildCustomerRows = useCallback((regionLoads: ComputedLoad[]): CustomerRow[] => {
     const map = new Map<string, {
       name: string; loads: number; revenue: number; cost: number;
       activeLanes: Set<string>; lastShipDate: string;
@@ -205,7 +217,8 @@ export default function CustomerScorecardView() {
       });
     });
     return rows;
-  }, [regionLoads]);
+  }, []);
+  const customers = useMemo(() => buildCustomerRows(regionLoads), [buildCustomerRows, regionLoads]);
 
   const filtered = useMemo(() => {
     let result = customers.filter(c => c.loads >= minLoads);
@@ -240,16 +253,27 @@ export default function CustomerScorecardView() {
     return arr;
   }, [filtered, sortKey, sortDir]);
 
-  const totals = useMemo(() => {
-    const t = { loads: 0, revenue: 0, cost: 0, customers: 0, lanes: new Set<string>() };
-    customers.forEach(c => {
-      t.loads += c.loads; t.revenue += c.revenue; t.cost += c.cost; t.customers++;
-      c.lanes.forEach(l => t.lanes.add(l.lane));
-    });
-    const profit = t.revenue - t.cost;
-    const margin = t.revenue > 0 ? (profit / t.revenue) * 100 : 0;
-    return { ...t, profit, margin, activeLanes: t.lanes.size };
-  }, [customers]);
+  const totals = useMemo(() => customerTotals(customers), [customers]);
+
+  // Same totals for the comparison period (prior period of the same length, or last year),
+  // with the same region filter. Totals are scaled when only part of that period is synced.
+  const changes = useMemo(() => {
+    if (!kpiPrev) return null;
+    const p = customerTotals(buildCustomerRows(kpiPrev.loads.filter(inRegion)));
+    const k = kpiPrev.scale;
+    const { label, title } = comparisonText(kpiPrev, comparisonMode);
+    const c = (current: number, previous: number, kind: KpiChange['kind'], higherIsBetter?: boolean | null): KpiChange =>
+      ({ current, previous, kind, higherIsBetter, label, title });
+    return {
+      loads: c(totals.loads, p.loads * k, 'count'),
+      revenue: c(totals.revenue, p.revenue * k, 'money'),
+      cost: c(totals.cost, p.cost * k, 'money', null),
+      profit: c(totals.profit, p.profit * k, 'money'),
+      margin: c(totals.margin, p.margin, 'pct'),
+      // A lane count can't be scaled from fewer days, so only compare it on a fully synced period.
+      activeLanes: kpiPrev.coveredDays == null ? c(totals.activeLanes, p.activeLanes, 'count') : null,
+    };
+  }, [kpiPrev, comparisonMode, buildCustomerRows, inRegion, totals]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -293,12 +317,12 @@ export default function CustomerScorecardView() {
 
       {/* KPI Bar */}
       <div className={`grid grid-cols-2 ${shareView ? 'md:grid-cols-4' : 'md:grid-cols-6'} gap-3`}>
-        <KPICard label="Total Loads" value={totals.loads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} />
-        <KPICard label="Total Revenue" value={fmt(totals.revenue)} info={METRIC_INFO.scTotalRevenue} />
-        {!shareView && <KPICard label="Total Spend" value={fmt(totals.cost)} info={METRIC_INFO.scTotalSpend} />}
-        {!shareView && <KPICard label="Total Profit" value={fmt(totals.profit)} good={totals.profit > 0} info={METRIC_INFO.scTotalProfit} />}
-        {!shareView && <KPICard label="Avg Margin" value={pct(totals.margin)} good={totals.margin >= 15} info={METRIC_INFO.scAvgMargin} />}
-        <KPICard label="Active Lanes" value={totals.activeLanes.toString()} info={METRIC_INFO.scActiveLanes} />
+        <KPICard label="Total Loads" value={totals.loads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} change={changes?.loads} />
+        <KPICard label="Total Revenue" value={fmt(totals.revenue)} info={METRIC_INFO.scTotalRevenue} change={changes?.revenue} />
+        {!shareView && <KPICard label="Total Spend" value={fmt(totals.cost)} info={METRIC_INFO.scTotalSpend} change={changes?.cost} />}
+        {!shareView && <KPICard label="Total Profit" value={fmt(totals.profit)} good={totals.profit > 0} info={METRIC_INFO.scTotalProfit} change={changes?.profit} />}
+        {!shareView && <KPICard label="Avg Margin" value={pct(totals.margin)} good={totals.margin >= 15} info={METRIC_INFO.scAvgMargin} change={changes?.margin} />}
+        <KPICard label="Active Lanes" value={totals.activeLanes.toString()} info={METRIC_INFO.scActiveLanes} change={changes?.activeLanes} />
       </div>
 
       {/* Filters */}

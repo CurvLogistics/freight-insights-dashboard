@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireUser, AuthError } from './_lib/auth.js';
 import { filterLoadsForUser } from './_lib/permissions.js';
+import { mergeBrokerAliases } from '../src/lib/brokerNames.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const base = process.env.TURVO_SYNC_URL;
@@ -30,7 +31,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const data = await r.json();
     // Only loads this user may see leave the server; the dashboard computes every KPI from these.
-    return res.status(200).json({ ...data, loads: filterLoadsForUser(data.loads ?? [], user) });
+    // Merge duplicate agent names first (Junior → Ernie Villagrana) so permissions see one person.
+    // Only loads this user may see leave the server; the dashboard computes every KPI from these.
+    return res.status(200).json({ ...data, loads: filterLoadsForUser(mergeBrokerAliases(data.loads ?? []), user) });
   } catch (err) {
     if (err instanceof AuthError) return res.status(err.status).json({ error: err.message });
     return res.status(502).json({ error: `Could not reach Railway: ${err instanceof Error ? err.message : String(err)}` });

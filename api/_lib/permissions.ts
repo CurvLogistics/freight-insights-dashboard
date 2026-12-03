@@ -1,4 +1,5 @@
 import type { AuthUser } from './auth.js';
+import { canonicalBroker } from '../../src/lib/brokerNames.js';
 
 const norm = (s?: string) => (s ?? '').trim().toLowerCase();
 
@@ -9,6 +10,6 @@ export function filterLoadsForUser<T extends { broker?: string }>(loads: T[], us
 
   return loads.filter((l) => {
     if (!l.broker || norm(l.broker) === 'unassigned') return false;
-    return norm(l.broker) === norm(user.brokerName);
+    return norm(l.broker) === norm(canonicalBroker(user.brokerName));
   });
 }

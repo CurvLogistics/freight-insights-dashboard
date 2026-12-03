@@ -1,5 +1,5 @@
 import { UNKNOWN_LANE } from '@/lib/computeLoads';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +11,7 @@ import { DataTrustBadge, DataWarnings } from '@/components/DataTrust';
 import { formatUSDate } from '@/lib/dates';
 import { summarizeOtd, type OtdSummary, deliveryStatus, OTD_BASIS_LABEL, type OtdBasis } from '@/lib/delayReasons';
 import { businessTodayDate } from '@/lib/filters';
-import { KPICard, MiniCard, otpColor } from '@/components/ScorecardCards';
+import { KPICard, MiniCard, otpColor, comparisonText, type KpiChange } from '@/components/ScorecardCards';
 import { METRIC_INFO } from '@/lib/metricInfo';
 
 /* ── Weekly trend helpers ── */
@@ -154,6 +154,18 @@ function gradeBg(g: 'A' | 'B' | 'C') {
   return 'bg-destructive/10 text-destructive border-destructive/20';
 }
 
+/** Summary-bar totals over all carrier rows. */
+function carrierTotals(carriers: CarrierRow[]) {
+  const t = { loads: 0, revenue: 0, cost: 0, carriers: 0, lanes: new Set<string>() };
+  carriers.forEach(c => {
+    t.loads += c.loads; t.revenue += c.revenue; t.cost += c.cost; t.carriers++;
+    c.lanes.forEach(l => t.lanes.add(l.lane));
+  });
+  const avgCost = t.loads > 0 ? t.cost / t.loads : 0;
+  const margin = t.revenue > 0 ? ((t.revenue - t.cost) / t.revenue) * 100 : 0;
+  return { ...t, avgCost, margin, activeLanes: t.lanes.size };
+}
+
 function buildLaneAvgCosts(loads: ComputedLoad[]) {
   const map = new Map<string, { cost: number; count: number }>();
   loads.forEach(l => {
@@ -169,7 +181,7 @@ function buildLaneAvgCosts(loads: ComputedLoad[]) {
 }
 
 export default function CarrierScorecardView() {
-  const { loads } = useData();
+  const { loads, kpiPrev, comparisonMode } = useData();
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('loads');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -193,18 +205,14 @@ export default function CarrierScorecardView() {
     return [...regions].sort();
   }, [loads]);
 
-  const regionLoads = useMemo(() => {
-    if (regionFilter === 'all') return loads;
-    return loads.filter(l => {
-      const or = getRegion(l.originState);
-      const dr = getRegion(l.destinationState);
-      return or === regionFilter || dr === regionFilter;
-    });
-  }, [loads, regionFilter]);
+  const inRegion = useCallback((l: ComputedLoad) =>
+    regionFilter === 'all' || getRegion(l.originState) === regionFilter || getRegion(l.destinationState) === regionFilter, [regionFilter]);
+  const regionLoads = useMemo(() => loads.filter(inRegion), [loads, inRegion]);
 
   const regionLaneAvgCosts = useMemo(() => buildLaneAvgCosts(regionLoads), [regionLoads]);
 
-  const carriers = useMemo(() => {
+  // Row builder as a function so the comparison period goes through exactly the same logic.
+  const buildCarrierRows = useCallback((regionLoads: ComputedLoad[], regionLaneAvgCosts: Map<string, number>): CarrierRow[] => {
     const carrierMap = new Map<string, {
       name: string; loads: number; revenue: number; cost: number;
       onTimePickup: number; knownPickup: number; onTimeDelivery: number; knownDelivery: number;
@@ -339,7 +347,8 @@ export default function CarrierScorecardView() {
       });
     });
     return rows;
-  }, [regionLoads, regionLaneAvgCosts, basis]);
+  }, [basis]);
+  const carriers = useMemo(() => buildCarrierRows(regionLoads, regionLaneAvgCosts), [buildCarrierRows, regionLoads, regionLaneAvgCosts]);
   
   const filtered = useMemo(() => {
     let result = carriers.filter(c => c.loads >= minLoads);
@@ -380,16 +389,28 @@ export default function CarrierScorecardView() {
     return arr;
   }, [filtered, sortKey, sortDir]);
 
-  const totals = useMemo(() => {
-    const t = { loads: 0, revenue: 0, cost: 0, carriers: 0, lanes: new Set<string>() };
-    carriers.forEach(c => {
-      t.loads += c.loads; t.revenue += c.revenue; t.cost += c.cost; t.carriers++;
-      c.lanes.forEach(l => t.lanes.add(l.lane));
-    });
-    const avgCost = t.loads > 0 ? t.cost / t.loads : 0;
-    const margin = t.revenue > 0 ? ((t.revenue - t.cost) / t.revenue) * 100 : 0;
-    return { ...t, avgCost, margin, activeLanes: t.lanes.size };
-  }, [carriers]);
+  const totals = useMemo(() => carrierTotals(carriers), [carriers]);
+
+  // Same totals for the comparison period (prior period of the same length, or last year),
+  // with the same region filter. Totals are scaled when only part of that period is synced.
+  const changes = useMemo(() => {
+    if (!kpiPrev) return null;
+    const prevRegion = kpiPrev.loads.filter(inRegion);
+    const p = carrierTotals(buildCarrierRows(prevRegion, buildLaneAvgCosts(prevRegion)));
+    const k = kpiPrev.scale;
+    const { label, title } = comparisonText(kpiPrev, comparisonMode);
+    const c = (current: number, previous: number, kind: KpiChange['kind'], higherIsBetter?: boolean | null): KpiChange =>
+      ({ current, previous, kind, higherIsBetter, label, title });
+    return {
+      loads: c(totals.loads, p.loads * k, 'count'),
+      cost: c(totals.cost, p.cost * k, 'money', null),
+      revenue: c(totals.revenue, p.revenue * k, 'money'),
+      avgCost: c(totals.avgCost, p.avgCost, 'money', false), // cheaper per load = green
+      margin: c(totals.margin, p.margin, 'pct'),
+      // A lane count can't be scaled from fewer days, so only compare it on a fully synced period.
+      activeLanes: kpiPrev.coveredDays == null ? c(totals.activeLanes, p.activeLanes, 'count') : null,
+    };
+  }, [kpiPrev, comparisonMode, buildCarrierRows, inRegion, totals]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -454,12 +475,12 @@ export default function CarrierScorecardView() {
 
       {/* KPI Bar */}
       <div className={`grid grid-cols-2 gap-3 ${shareView ? 'md:grid-cols-4' : 'md:grid-cols-6'}`}>
-        <KPICard label="Total Loads" value={totals.loads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} />
-        <KPICard label="Total Spend" value={fmt(totals.cost)} emphasis info={METRIC_INFO.scTotalSpend} />
-        {!shareView && <KPICard label="Total Revenue" value={fmt(totals.revenue)} info={METRIC_INFO.scTotalRevenue} />}
-        <KPICard label="Avg Cost / Load" value={fmt(totals.avgCost)} info={METRIC_INFO.scAvgCost} />
-        {!shareView && <KPICard label="Avg Margin" value={pct(totals.margin)} good={totals.margin >= 15} info={METRIC_INFO.scAvgMargin} />}
-        <KPICard label="Active Lanes" value={totals.activeLanes.toString()} info={METRIC_INFO.scActiveLanes} />
+        <KPICard label="Total Loads" value={totals.loads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} change={changes?.loads} />
+        <KPICard label="Total Spend" value={fmt(totals.cost)} emphasis info={METRIC_INFO.scTotalSpend} change={changes?.cost} />
+        {!shareView && <KPICard label="Total Revenue" value={fmt(totals.revenue)} info={METRIC_INFO.scTotalRevenue} change={changes?.revenue} />}
+        <KPICard label="Avg Cost / Load" value={fmt(totals.avgCost)} info={METRIC_INFO.scAvgCost} change={changes?.avgCost} />
+        {!shareView && <KPICard label="Avg Margin" value={pct(totals.margin)} good={totals.margin >= 15} info={METRIC_INFO.scAvgMargin} change={changes?.margin} />}
+        <KPICard label="Active Lanes" value={totals.activeLanes.toString()} info={METRIC_INFO.scActiveLanes} change={changes?.activeLanes} />
       </div>
 
       {/* Filters */}

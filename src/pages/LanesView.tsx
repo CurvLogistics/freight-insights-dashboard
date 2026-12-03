@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import TopLanesCard from '@/components/TopLanesCard';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -1041,6 +1042,9 @@ export default function LanesView() {
           <span>Prior columns are empty: {compWindow.reason}</span>
         </div>
       )}
+
+      {/* Top lanes by volume for the selected person / group */}
+      <TopLanesCard />
 
       {/* 1. Lane Lookup */}
 
