@@ -105,7 +105,7 @@ export const METRIC_INFO = {
 
   // ── Executive Overview ──────────────────────────────────────
   filteredLoads: {
-    text: 'Loads in the selected date range and filters (by scheduled pickup date). Change vs the comparison period.',
+    text: 'Loads picked up in the selected date range (scheduled pickup date), with every filter applied. The change compares with the comparison period. The line underneath is every active load on file, all dates.',
     source: 'Turvo shipments, excl. canceled & draft',
   },
   totalRevenue: {

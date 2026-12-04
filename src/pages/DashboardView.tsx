@@ -10,6 +10,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import InteractiveRankTable, { DEFAULT_QUICK_SORTS } from '@/components/InteractiveRankTable';
 import ComparisonRankTable, { ComparisonRow } from '@/components/ComparisonRankTable';
 import BusinessIntelligence from '@/components/BusinessIntelligence';
+import SeasonalComparison from '@/components/SeasonalComparison';
 import { finRev, finCost, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
 import LoadListDrawer from '@/components/LoadListDrawer';
 import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
@@ -250,18 +251,14 @@ export default function DashboardView() {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* KPI Cards: loads is the headline number (it's what the team cares about most) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <KPICard
-          title="Total Loads in Dataset"
-          value={dq.totalLoads.toLocaleString('en-US')}
-          icon={Package}
-          color="primary"
-          tip={`Active loads, all dates, for the current owner / team / equipment filters. Canceled and draft loads are excluded (${rawLoads.length.toLocaleString('en-US')} synced in total) — same base as Data Quality.`}
-        />
-        <KPICard title="Filtered Loads" value={totalLoads.toString()} icon={Package} color="primary"
+        <KPICard headline title="Loads" value={totalLoads.toLocaleString('en-US')} icon={Package} color="primary"
+          subtitle={`${formatUSDate(filters.dateRange.start)} – ${formatUSDate(filters.dateRange.end)} · ${daysInRange(filters.dateRange)} days`}
           tip={METRIC_INFO.filteredLoads.text} tipSource={METRIC_INFO.filteredLoads.source}
-          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} />
+          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
+          footnote={`of ${dq.totalLoads.toLocaleString('en-US')} active loads on file (all dates)`}
+          footnoteTip={`All active loads synced from Turvo, every date, for the current people / team / equipment filters — the date range doesn't apply. Canceled and draft loads are excluded (${rawLoads.length.toLocaleString('en-US')} synced in total). Same base as Data Quality.`} />
         <KPICard title="Total Revenue" value={fmtKpi(totalRevenue)} exact={fmt(totalRevenue)} icon={DollarSign} color="primary" note={revenueNote}
           tip={METRIC_INFO.totalRevenue.text} tipSource={METRIC_INFO.totalRevenue.source}
           comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} />
@@ -272,6 +269,9 @@ export default function DashboardView() {
           comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           tip={METRIC_INFO.marginPct.text} tipSource={METRIC_INFO.marginPct.source} />
       </div>
+
+      {/* Seasonal: same month vs last year */}
+      <SeasonalComparison />
 
       {/* Data Quality */}
       <Card>
@@ -429,9 +429,16 @@ interface KPICardProps {
   note?: string;
   /** Full value shown on hover when `value` is shortened. */
   exact?: string;
+  /** Headline card: twice as wide, bigger number. */
+  headline?: boolean;
+  /** Small line under the title, e.g. the date range. */
+  subtitle?: string;
+  /** Small line at the bottom of the card, with its own tooltip. */
+  footnote?: string;
+  footnoteTip?: string;
 }
 
-function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', compTitle, tip, tipSource, note, exact }: KPICardProps) {
+function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', compTitle, tip, tipSource, note, exact, headline, subtitle, footnote, footnoteTip }: KPICardProps) {
   let changeEl: React.ReactNode = null;
   if (comparison && comparison.previous > 0) {
     const diff = comparison.current - comparison.previous;
@@ -442,7 +449,7 @@ function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCoun
     const arrow = isPositive ? '↑' : isNeutral ? '–' : '↓';
     const absFmt = isMargin ? `${Math.abs(diff).toFixed(1)}pp` : isCount ? Math.round(Math.abs(diff)).toLocaleString('en-US') : fmtCompact(Math.abs(diff));
     changeEl = (
-      <p className={`text-xs font-medium mt-1 cursor-help ${colorClass}`} title={compTitle}>
+      <p className={`${headline ? 'text-sm' : 'text-xs'} font-medium mt-1 cursor-help ${colorClass}`} title={compTitle}>
         {arrow} {isPositive ? '+' : diff < 0 ? '-' : ''}{absFmt} / {isPositive ? '+' : ''}{pctChange.toFixed(0)}% {compLabel}
       </p>
     );
@@ -451,14 +458,20 @@ function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCoun
   }
 
   return (
-    <Card>
+    <Card className={headline ? 'sm:col-span-2 border-primary/40 bg-primary/5' : undefined}>
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-xs text-muted-foreground font-medium uppercase tracking-wide flex items-center gap-1">{title}{tip && <InfoTip text={tip} source={tipSource} />}</div>
-            <p className="text-2xl font-bold mt-1 font-mono whitespace-nowrap" title={exact}>{value}</p>
+            <div className={`${headline ? 'text-sm text-foreground font-semibold' : 'text-xs text-muted-foreground font-medium'} uppercase tracking-wide flex items-center gap-1`}>{title}{tip && <InfoTip text={tip} source={tipSource} />}</div>
+            {subtitle && <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>}
+            <p className={`${headline ? 'text-5xl' : 'text-2xl'} font-bold mt-1 font-mono whitespace-nowrap`} title={exact}>{value}</p>
             {changeEl}
             {note && <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{note}</p>}
+            {footnote && (
+              <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1">
+                {footnote}{footnoteTip && <InfoTip text={footnoteTip} />}
+              </p>
+            )}
           </div>
           <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${color === 'accent' ? 'bg-accent/10' : 'bg-primary/10'}`}>
             <Icon className={`w-5 h-5 ${color === 'accent' ? 'text-accent' : 'text-primary'}`} />
