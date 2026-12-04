@@ -6,6 +6,7 @@ import { brokerPeriodComparison, brokerRangeComparison, PERIOD_LABEL, type Perio
 import { daysInRange, type Agg } from '@/lib/filters';
 import { getComparisonRange, type ComparisonMode, type DateRange } from '@/lib/comparison';
 import DateInputUS from '@/components/DateInputUS';
+import { ESTIMATED_PERSON_NOTE } from '@/lib/history';
 
 const fmt = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const marginCls = (m: number) => (m >= 15 ? 'text-success' : m >= 10 ? 'text-warning' : 'text-destructive');
@@ -151,7 +152,7 @@ export default function BrokerPeriodComparison({ broker, kind }: { broker: strin
  * Starts with the toolbar's date range vs the previous period of the same length.
  */
 export function BrokerCustomComparison({ broker }: { broker: string }) {
-  const { periodLoads, filters, viewMode } = useData();
+  const { periodLoads, filters, viewMode, apiStart } = useData();
   const [current, setCurrent] = useState<DateRange>(filters.dateRange);
   const [previous, setPrevious] = useState<DateRange>(() => getComparisonRange(filters.dateRange, 'prior') ?? filters.dateRange);
 
@@ -201,6 +202,12 @@ export function BrokerCustomComparison({ broker }: { broker: string }) {
         <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
           Synced data starts {formatUSDate(c.dataStart)}, so the “Compared to” period is incomplete and its numbers are too low.
         </div>
+      )}
+      {c && !!apiStart && previous.start < apiStart && (
+        <p className="text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">The “Compared to” period uses imported history, so {broker}’s numbers there are partly estimated.</span>{' '}
+          {ESTIMATED_PERSON_NOTE}
+        </p>
       )}
       {c && daysInRange(current) !== daysInRange(previous) && (
         <p className="text-xs text-muted-foreground">

@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useData } from '@/context/DataContext';
 import { formatUSDate } from '@/lib/dates';
 import { compareMonth, monthLabel, monthsWithData } from '@/lib/seasonal';
+import { ESTIMATED_PERSON_NOTE } from '@/lib/history';
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const compact = (n: number) => (Math.abs(n) >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}M` : money(n));
@@ -96,7 +97,7 @@ export default function SeasonalComparison() {
           <p className="text-[11px] text-warning px-4 py-2 border-t">
             {!c.lastYearCovered
               ? 'Last year’s month starts before our data, so its numbers are incomplete.'
-              : 'Most imported loads from last year have no sales rep (Turvo shows “TurvoBot”), so per-person numbers for last year are incomplete. Team totals are complete.'}
+              : `Last year’s numbers for this selection are partly estimated. ${ESTIMATED_PERSON_NOTE}`}
           </p>
         )}
       </CardContent>

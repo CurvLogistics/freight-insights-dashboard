@@ -22,6 +22,8 @@ export interface Load {
   destinationCity?: string;
   destinationState?: string;
   broker?: string;
+  /** True when `broker` was worked out from customer + lane (imported history with no sales rep). */
+  brokerEstimated?: boolean;
   team?: string;
   equipmentType?: string;
   shipmentStatus?: string;

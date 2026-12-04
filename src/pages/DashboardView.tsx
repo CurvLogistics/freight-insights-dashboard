@@ -11,6 +11,7 @@ import InteractiveRankTable, { DEFAULT_QUICK_SORTS } from '@/components/Interact
 import ComparisonRankTable, { ComparisonRow } from '@/components/ComparisonRankTable';
 import BusinessIntelligence from '@/components/BusinessIntelligence';
 import SeasonalComparison from '@/components/SeasonalComparison';
+import { ESTIMATED_PERSON_NOTE, countEstimated } from '@/lib/history';
 import { finRev, finCost, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
 import LoadListDrawer from '@/components/LoadListDrawer';
 import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
@@ -287,6 +288,16 @@ export default function DashboardView() {
           comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           tip={METRIC_INFO.marginPct.text} tipSource={METRIC_INFO.marginPct.source} />
       </div>
+
+      {/* One person / group vs a period that uses imported history: say the person split is estimated */}
+      {filters.owners.length > 0 && kpiPrevLoads.length > 0 && countEstimated(kpiPrevLoads) > 0 && (
+        <p className="text-[11px] text-muted-foreground -mt-2">
+          <span className="font-medium text-foreground">
+            {countEstimated(kpiPrevLoads).toLocaleString('en-US')} of {kpiPrevLoads.length.toLocaleString('en-US')} comparison-period loads are estimated for this selection.
+          </span>{' '}
+          {ESTIMATED_PERSON_NOTE}
+        </p>
+      )}
 
       {/* Seasonal: same month vs last year */}
       <SeasonalComparison />
