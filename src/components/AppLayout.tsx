@@ -52,7 +52,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const sourceLabel =
   dataLoading ? 'Loading…' :
   dataSource === 'turvo'
-   ? `Turvo · ${fmtN(activeCount)} loads${lastSyncedAt ? ` · synced ${formatBusinessDateTime(lastSyncedAt)}` : ''}` :
+   ? `Turvo · ${fmtN(activeCount)} loads${historyLoads.length ? ` + ${fmtN(historyLoads.length)} history` : ''}${lastSyncedAt ? ` · synced ${formatBusinessDateTime(lastSyncedAt)}` : ''}` :
   dataSource === 'csv' ? `CSV import · ${fmtN(activeCount)} loads` :
   'No data, open Settings';
 

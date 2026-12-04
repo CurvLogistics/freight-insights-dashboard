@@ -20,6 +20,11 @@ export interface ComparisonWindow {
    * instead of showing no comparison at all (e.g. Rolling 90 when history is 4 days short).
    */
   partial: PartialComparison | null;
+  /**
+   * Same period last year only: the part of the selected range whose last-year dates ARE in our
+   * data (e.g. Rolling 90 from 09/05 → 11/01–12/03 when history starts 11/01 last year). null if none.
+   */
+  coveredPart: DateRange | null;
 }
 
 export interface PartialComparison {
@@ -98,8 +103,8 @@ export function getComparisonRange(current: DateRange, mode: ComparisonMode): Da
 export function getComparisonWindow(current: DateRange, mode: ComparisonMode, rawLoads: Load[]): ComparisonWindow {
   const range = getComparisonRange(current, mode);
   const { min } = getDatasetBounds(rawLoads);
-  if (!range) return { range: null, covered: false, dataStart: min, reason: 'Pick a valid date range to compare.', partial: null };
-  if (!min) return { range, covered: false, dataStart: min, reason: 'No synced data yet.', partial: null };
+  if (!range) return { range: null, covered: false, dataStart: min, reason: 'Pick a valid date range to compare.', partial: null, coveredPart: null };
+  if (!min) return { range, covered: false, dataStart: min, reason: 'No synced data yet.', partial: null, coveredPart: null };
   if (range.start < min) {
     const label = mode === 'yoy' ? 'Same period last year' : 'Prior period';
     const totalDays = daysIn(range);
@@ -107,15 +112,23 @@ export function getComparisonWindow(current: DateRange, mode: ComparisonMode, ra
     const partial: PartialComparison | null = coveredDays / totalDays >= MIN_PARTIAL_COVERAGE
       ? { range: { start: min, end: range.end }, coveredDays, totalDays, scale: totalDays / coveredDays }
       : null;
+    const hasHistory = rawLoads.some(l => l.serviceSource === 'csv');
+    // Year over year: the part of the selected range whose last-year dates we do have.
+    const firstCovered = shiftYears(min, 1);
+    const coveredPart = mode === 'yoy' && firstCovered <= current.end
+      ? { start: firstCovered > current.start ? firstCovered : current.start, end: current.end }
+      : null;
     return {
-      range, covered: false, dataStart: min, partial,
-      reason: `${label} (${formatUSDate(range.start)}–${formatUSDate(range.end)}) is before our data starts (${formatUSDate(min)}). ` +
-        (mode === 'yoy'
-          ? 'Turvo’s API only returns the last 180 days — import a historical Turvo export in Settings to enable year-over-year.'
-          : 'Pick a shorter date range or backfill more history in Settings.'),
+      range, covered: false, dataStart: min, partial, coveredPart,
+      reason: `${label} (${formatUSDate(range.start)}–${formatUSDate(range.end)}) starts before our data (${formatUSDate(min)}). ` +
+        (mode !== 'yoy'
+          ? 'Pick a shorter date range or import older history in Settings.'
+          : hasHistory
+            ? `Our imported history only goes back to ${formatUSDate(min)}, so year over year works for dates from ${formatUSDate(firstCovered)} on. For longer ranges, import an older Turvo export in Settings.`
+            : 'Turvo’s API only returns the last 180 days — import a historical Turvo export in Settings to enable year-over-year.'),
     };
   }
-  return { range, covered: true, dataStart: min, reason: null, partial: null };
+  return { range, covered: true, dataStart: min, reason: null, partial: null, coveredPart: null };
 }
 
 export function inRange(l: Load, r: DateRange) {

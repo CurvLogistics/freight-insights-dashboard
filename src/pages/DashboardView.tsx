@@ -34,7 +34,7 @@ const fmtKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$$
 const SHOW_BROKER_COMPARISON = false;
 
 export default function DashboardView() {
-  const { loads, prevLoads, compWindow, kpiPrev, rawLoads, periodLoads, comparisonMode, viewMode, filters } = useData();
+  const { loads, prevLoads, compWindow, kpiPrev, rawLoads, periodLoads, comparisonMode, viewMode, filters, setFilters, setTimeframePreset } = useData();
   const [dashFilter, setDashFilter] = useState<Focus>(null);
 
   // A row click (customer / broker / lane) filters EVERY section on this page, including
@@ -247,7 +247,25 @@ export default function DashboardView() {
       {!compWindow.covered && !compWindow.partial && compWindow.reason && (
         <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
           <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-warning" />
-          <span>No {compLabel} comparison: {compWindow.reason}</span>
+          <span>
+            No {compLabel} comparison: {compWindow.reason}
+            {compWindow.coveredPart && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="font-medium text-primary hover:underline"
+                  onClick={() => {
+                    const part = compWindow.coveredPart!;
+                    setTimeframePreset('custom');
+                    setFilters(f => ({ ...f, dateRange: part }));
+                  }}
+                >
+                  Compare {formatUSDate(compWindow.coveredPart.start)} – {formatUSDate(compWindow.coveredPart.end)} instead
+                </button>
+              </>
+            )}
+          </span>
         </div>
       )}
 

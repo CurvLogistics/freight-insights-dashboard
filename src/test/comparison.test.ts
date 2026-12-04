@@ -43,3 +43,26 @@ describe('prior-period comparison', () => {
     expect(w.reason).toMatch(/historical Turvo export/);
   });
 });
+
+describe('Year over year when imported history is shorter than the range', () => {
+  const csvLoad = (date: string) => ({ loadId: date, scheduledPickupDate: date, serviceSource: 'csv' } as unknown as Load);
+  const loads = [csvLoad('2025-11-01'), load('2026-11-30')];
+
+  it('explains the history start (not the 180-day API limit) and offers the covered part', () => {
+    const w = getComparisonWindow({ start: '2026-09-05', end: '2026-12-03' }, 'yoy', loads);
+    expect(w.covered).toBe(false);
+    expect(w.reason).toMatch(/imported history only goes back to 11\/01\/2025/);
+    expect(w.reason).not.toMatch(/180 days/);
+    expect(w.coveredPart).toEqual({ start: '2026-11-01', end: '2026-12-03' });
+  });
+
+  it('the covered part does compare', () => {
+    const w = getComparisonWindow({ start: '2026-11-01', end: '2026-12-03' }, 'yoy', loads);
+    expect(w.covered).toBe(true);
+  });
+
+  it('no covered part when the whole range is too early', () => {
+    const w = getComparisonWindow({ start: '2026-09-01', end: '2026-10-15' }, 'yoy', loads);
+    expect(w.coveredPart).toBeNull();
+  });
+});
