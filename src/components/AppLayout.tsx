@@ -11,10 +11,10 @@ import DateInputUS from '@/components/DateInputUS';
 import TeamFilter from '@/components/TeamFilter';
 import PeopleFilter from '@/components/PeopleFilter';
 import { VIEW_MODE_HELP } from '@/lib/filters';
-import { formatBusinessDateTime } from '@/lib/dates';
 import { usePendingUsers } from '@/hooks/usePendingUsers';
 import { UserButton } from '@clerk/react';
 import NotificationBell from '@/components/NotificationBell';
+import { formatBusinessDateTime, formatUSDate } from '@/lib/dates';
 
 const navItems: { id: ViewType; label: string; icon: React.ElementType }[] = [
   { id: 'dashboard', label: 'Executive Overview', icon: LayoutDashboard },
@@ -40,7 +40,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     currentView, setCurrentView, filters, setFilters, importCSV,
     teams, owners, equipmentTypes, comparisonMode, setComparisonMode,
     timeframePreset, setTimeframePreset, viewMode, setViewMode,
-    dataSource, dataLoading, dataError, refreshLoads, rawLoads, importBusy,
+    dataSource, dataLoading, dataError, refreshLoads, rawLoads, historyLoads, apiStart, importBusy,
     resetFilters, filtersActive, asOf, setAsOf, snapshotAt, snapshots, lastSyncedAt,
   } = useData();
 
@@ -58,7 +58,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const sourceTitle = dataError ?? (
     rawLoads.length
-      ? `${fmtN(activeCount)} active loads (${fmtN(rawLoads.length)} synced, ${fmtN(inactiveCount)} canceled/draft excluded). Click to refresh.`
+      ? `${fmtN(activeCount)} active loads (${fmtN(rawLoads.length)} synced, ${fmtN(inactiveCount)} canceled/draft excluded).` +
+        (historyLoads.length ? ` Plus ${fmtN(historyLoads.length)} imported history loads, used only for dates before ${formatUSDate(apiStart)}.` : '') +
+        ' Click to refresh.'
       : 'Refresh data'
   );
 

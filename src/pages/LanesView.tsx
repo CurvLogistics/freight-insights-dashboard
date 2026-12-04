@@ -311,7 +311,7 @@ type ShipmentSortKey = 'date' | 'revenue' | 'cost' | 'margin';
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function LanesView() {
-  const { loads, prevLoads, compWindow, rawLoads, filters, viewMode } = useData();
+  const { loads, prevLoads, compWindow, periodLoads, filters, viewMode } = useData();
   const [level, setLevel] = useState<LaneLevel>('city');
   const [datRates, setDatRates] = useState<Record<string, number>>({});
   const setDatRate = (lane: string, value: string) => {
@@ -360,8 +360,8 @@ export default function LanesView() {
     const lookupLoads = useMemo(() => {
       if (!lookupAllHistory) return loads;
       const allTime = { start: '0000-01-01', end: '9999-12-31' };
-      return selectLoads(rawLoads, filters, allTime, viewMode);
-    }, [lookupAllHistory, loads, rawLoads, filters, viewMode]);
+         return selectLoads(periodLoads, filters, allTime, viewMode);
+    }, [lookupAllHistory, loads, periodLoads, filters, viewMode]);
 
     // Available equipment types for the lookup
     const lookupEquipOptions = useMemo(() => {

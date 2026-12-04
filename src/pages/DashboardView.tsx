@@ -33,7 +33,7 @@ const fmtKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$$
 const SHOW_BROKER_COMPARISON = false;
 
 export default function DashboardView() {
-  const { loads, prevLoads, compWindow, kpiPrev, rawLoads, comparisonMode, viewMode, filters } = useData();
+  const { loads, prevLoads, compWindow, kpiPrev, rawLoads, periodLoads, comparisonMode, viewMode, filters } = useData();
   const [dashFilter, setDashFilter] = useState<Focus>(null);
 
   // A row click (customer / broker / lane) filters EVERY section on this page, including
@@ -129,13 +129,13 @@ export default function DashboardView() {
   };
   const laneRangeError = laneRanges.a.start > laneRanges.a.end || laneRanges.b.start > laneRanges.b.end
     ? 'Each range needs a start date on or before its end date.' : null;
-  const datasetStart = useMemo(() => getDatasetBounds(rawLoads).min, [rawLoads]);
+  const datasetStart = useMemo(() => getDatasetBounds(periodLoads).min, [periodLoads]);
   const compLanes = useMemo(() => {
     if (laneRangeError) return [];
-    const a = selectLoads(rawLoads, filters, laneRanges.a, viewMode);
-    const b = selectLoads(rawLoads, filters, laneRanges.b, viewMode);
+    const a = selectLoads(periodLoads, filters, laneRanges.a, viewMode);
+    const b = selectLoads(periodLoads, filters, laneRanges.b, viewMode);
     return buildComparisonRows(l => l.lane, l => l.lane, a, b);
-  }, [rawLoads, filters, laneRanges, viewMode, laneRangeError, buildComparisonRows]);
+  }, [periodLoads, filters, laneRanges, viewMode, laneRangeError, buildComparisonRows]);
 
   // Revenue trend
   const trendData = [...groupBy(filteredLoads.filter(l => shipDate(l)), l => shipDate(l)).entries()]

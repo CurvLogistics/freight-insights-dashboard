@@ -10,12 +10,20 @@ import {
   type Filters, type TimeframePreset, type ViewMode,
   getPresetRange, selectLoads, teamOf, ownerOf, dedupeLoads,
 } from '@/lib/filters';
+import { splitHistory } from '@/lib/history';
 
 export type { ComparisonMode, TimeframePreset, ViewMode, Filters };
 export type DataSource = 'turvo' | 'csv' | 'none';
 
 interface DataContextType {
+  /** Loads from the Turvo API sync — the dataset (counts, data quality, cash flow, notifications). */
   rawLoads: Load[];
+  /** What date ranges and comparisons read from: API loads + imported CSV history before the API starts. */
+  periodLoads: Load[];
+  /** Every load imported from a historical Turvo CSV (Settings → Historical data). */
+  historyLoads: Load[];
+  /** First date with API data (YYYY-MM-DD); imported history is only used before it. */
+  apiStart: string;
   /** Current period, all filters applied. Every page uses this. */
   loads: ComputedLoad[];
   /** Comparison period, same filters. Empty when that window isn't fully synced. */
@@ -89,7 +97,9 @@ const makeDefaultFilters = (): Filters => ({
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { getToken } = useAuth();
-  const [rawLoads, setRawLoads] = useState<Load[]>([]);
+    // Everything the server sends: API loads + imported CSV history. Split right below.
+  const [allLoads, setRawLoads] = useState<Load[]>([]);
+  const { synced: rawLoads, history: historyLoads, periodLoads, apiStart } = useMemo(() => splitHistory(allLoads), [allLoads]);
   const [dataSource, setDataSource] = useState<DataSource>('none');
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -157,18 +167,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const equipmentTypes = useMemo(() => [...new Set(active.map(l => l.equipmentType).filter(Boolean) as string[])].sort(), [active]);
 
   const loads = useMemo(
-    () => selectLoads(rawLoads, filters, filters.dateRange, viewMode),
-    [rawLoads, filters, viewMode],
+    () => selectLoads(periodLoads, filters, filters.dateRange, viewMode),
+    [periodLoads, filters, viewMode],
   );
 
   const compWindow = useMemo(
-    () => getComparisonWindow(filters.dateRange, comparisonMode, rawLoads),
-    [filters.dateRange, comparisonMode, rawLoads],
+    () => getComparisonWindow(filters.dateRange, comparisonMode, periodLoads),
+    [filters.dateRange, comparisonMode, periodLoads],
   );
 
   const prevLoads = useMemo(
-    () => (compWindow.covered && compWindow.range ? selectLoads(rawLoads, filters, compWindow.range, viewMode) : []),
-    [rawLoads, filters, compWindow, viewMode],
+    () => (compWindow.covered && compWindow.range ? selectLoads(periodLoads, filters, compWindow.range, viewMode) : []),
+    [periodLoads, filters, compWindow, viewMode],
   );
 
   const kpiPrev = useMemo<KpiPrev | null>(() => {
@@ -177,10 +187,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (covered) return { loads: prevLoads, scale: 1, range, coveredDays: null, totalDays: daysIn(range) };
     if (!partial) return null;
     return {
-      loads: selectLoads(rawLoads, filters, partial.range, viewMode),
+      loads: selectLoads(periodLoads, filters, partial.range, viewMode),
       scale: partial.scale, range, coveredDays: partial.coveredDays, totalDays: partial.totalDays,
     };
-  }, [compWindow, prevLoads, rawLoads, filters, viewMode]);
+  }, [compWindow, prevLoads, periodLoads, filters, viewMode]);
 
   const dataQuality = useMemo(() => computeDataQuality(rawLoads), [rawLoads]);
 
@@ -197,7 +207,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <DataContext.Provider value={{
-      rawLoads, loads, prevLoads, compWindow, kpiPrev, dataQuality, filters, setFilters,
+      rawLoads, periodLoads, historyLoads, apiStart, loads, prevLoads, compWindow, kpiPrev, dataQuality, filters, setFilters,
       currentView, setCurrentView, importCSV, importBusy, teams, owners, equipmentTypes,
       comparisonMode, setComparisonMode, timeframePreset, setTimeframePreset,
       viewMode, setViewMode, dataSource, dataLoading, dataError, lastSyncedAt, lastSyncFailedCount,

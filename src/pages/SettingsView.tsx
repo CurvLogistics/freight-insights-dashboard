@@ -4,13 +4,17 @@ import { Button } from '@/components/ui/button';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { useData } from '@/context/DataContext';
 import { useAuth } from '@clerk/react';
-import { triggerSync, importHistoricalLoads } from '@/lib/loadsRepository';
+import { triggerSync, importHistoricalLoads, removeHistoricalLoads } from '@/lib/loadsRepository';
 import { useRole } from '@/auth/useRole';
 import UsersRolesCard from '@/components/UsersRolesCard';
 import RolesPermissionsCard from '@/components/RolesPermissionsCard';
 import { isActiveLoad } from '@/lib/computeLoads';
 import { getDatasetBounds } from '@/lib/comparison';
-import { Loader2, AlertTriangle, RefreshCw, Download, Database, History, Upload } from 'lucide-react';
+import { Loader2, AlertTriangle, RefreshCw, Download, Database, History, Upload, Trash2 } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { formatUSDate, formatUSDateTime } from '@/lib/dates';
 import { checkHistoryCsv, REQUIRED_HISTORY_COLUMNS } from '@/lib/historyImport';
 
@@ -118,13 +122,31 @@ function TurvoSyncCard({ canSync }: { canSync: boolean }) {
 
 function HistoryImportCard() {
   const { getToken } = useAuth();
-  const { rawLoads, refreshLoads } = useData();
+  const { periodLoads, historyLoads, apiStart, refreshLoads } = useData();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const { min } = getDatasetBounds(rawLoads);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const { min } = getDatasetBounds(periodLoads);
+  const historyRange = getDatasetBounds(historyLoads);
+
+  const removeHistory = async () => {
+    setBusy(true);
+    setError(null);
+    setWarnings([]);
+    setMessage('Removing imported history…');
+    try {
+      const { removed } = await removeHistoricalLoads(getToken);
+      setMessage(`Removed ${removed.toLocaleString('en-US')} imported loads. Loads synced from Turvo were not touched.`);
+      await refreshLoads();
+    } catch (err) {
+      setMessage(null);
+      setError(err instanceof Error ? err.message : 'Remove failed');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleFile = async (file: File) => {
     setBusy(true);
@@ -177,6 +199,38 @@ function HistoryImportCard() {
         </div>
       </CardHeader>
       <CardContent className="text-sm space-y-1">
+        {historyLoads.length > 0 && (
+          <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2 mb-2">
+            <p className="text-xs">
+              <span className="font-medium">Imported history: {historyLoads.length.toLocaleString('en-US')} loads</span>
+              {historyRange.min && ` (${formatUSDate(historyRange.min)} – ${formatUSDate(historyRange.max)})`}.
+              {apiStart && ` Only used for dates before ${formatUSDate(apiStart)}, when the Turvo API data starts; it’s not counted in the load totals or data quality.`}
+            </p>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button size="sm" variant="outline" disabled={busy} className="gap-1.5 shrink-0 text-destructive">
+                  <Trash2 className="w-3.5 h-3.5" /> Remove imported data
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Remove imported history?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This removes all {historyLoads.length.toLocaleString('en-US')} loads imported from a Turvo CSV, for everyone.
+                    Loads synced from the Turvo API are not touched. Year-over-year and older date ranges will have no data
+                    until you import a file again.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => void removeHistory()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                    Remove
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">
           Data currently starts {min ? formatUSDate(min) : '—'}.
           {' '}Year-over-year works for any range whose last-year dates are on or after that day.

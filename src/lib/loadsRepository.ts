@@ -97,3 +97,12 @@ export async function importHistoricalLoads(
   }
   return { added, updated, skipped };
 }
+
+/** Removes every load imported from a historical CSV. Loads synced from the Turvo API are not touched. */
+export async function removeHistoricalLoads(getToken: GetSessionToken): Promise<{ removed: number }> {
+  const res = await fetch('/api/import', { method: 'DELETE', headers: await authHeader(getToken) });
+  await checkAdminResponse(res);
+  if (!res.ok) throw new Error(`Remove error ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  return { removed: data.removed ?? 0 };
+}

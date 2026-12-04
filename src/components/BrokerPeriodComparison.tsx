@@ -117,10 +117,10 @@ function CustomerTable({ rows, hasPrev }: { rows: CustomerComparisonRow[]; hasPr
 
 /** Current vs previous period for one broker: totals and a per-customer comparison. */
 export default function BrokerPeriodComparison({ broker, kind }: { broker: string; kind: PeriodKind }) {
-  const { rawLoads, filters, viewMode } = useData();
+  const { periodLoads, filters, viewMode } = useData();
   const c = useMemo(
-    () => brokerPeriodComparison(rawLoads, filters, viewMode, broker, kind),
-    [rawLoads, filters, viewMode, broker, kind],
+    () => brokerPeriodComparison(periodLoads, filters, viewMode, broker, kind),
+    [periodLoads, filters, viewMode, broker, kind],
   );
   const labels = PERIOD_LABEL[kind];
   const hasPrev = c.covered;
@@ -151,7 +151,7 @@ export default function BrokerPeriodComparison({ broker, kind }: { broker: strin
  * Starts with the toolbar's date range vs the previous period of the same length.
  */
 export function BrokerCustomComparison({ broker }: { broker: string }) {
-  const { rawLoads, filters, viewMode } = useData();
+  const { periodLoads, filters, viewMode } = useData();
   const [current, setCurrent] = useState<DateRange>(filters.dateRange);
   const [previous, setPrevious] = useState<DateRange>(() => getComparisonRange(filters.dateRange, 'prior') ?? filters.dateRange);
 
@@ -160,8 +160,8 @@ export function BrokerCustomComparison({ broker }: { broker: string }) {
     : invalid(previous) ? 'Compared to: the start date must be on or before the end date.' : null;
 
   const c = useMemo(
-    () => (error ? null : brokerRangeComparison(rawLoads, filters, viewMode, broker, current, previous)),
-    [error, rawLoads, filters, viewMode, broker, current, previous],
+    () => (error ? null : brokerRangeComparison(periodLoads, filters, viewMode, broker, current, previous)),
+    [error, periodLoads, filters, viewMode, broker, current, previous],
   );
 
   /** Sets "Compared to" from "This period": same length right before it, or the same dates last year. */
