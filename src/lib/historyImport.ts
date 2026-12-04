@@ -19,6 +19,13 @@ export interface HistoryImportCheck {
   warnings: string[];
 }
 
+/**
+ * Turvo fills "Account owner" with its automation user on most loads. That isn't a person, so those
+ * loads are imported with no broker (they show as "Unassigned") instead of as an agent called TurvoBot.
+ */
+const NOT_A_PERSON = new Set(['turvobot', 'turvo bot', 'turvo']);
+const isNotAPerson = (name?: string) => !!name && NOT_A_PERSON.has(name.trim().toLowerCase());
+
 const hasDate = (l: Load) => !!(l.scheduledPickupDate || l.pickupDate || l.deliveryDate || l.scheduledDeliveryDate);
 
 /**
@@ -33,7 +40,12 @@ export function checkHistoryCsv(text: string): HistoryImportCheck {
   const fail = (msg: string): HistoryImportCheck =>
     ({ loads: [], skippedNoDate: 0, skippedNoId: 0, error: `${msg} ${found} Needed: ${REQUIRED_HISTORY_COLUMNS}`, warnings: [] });
 
-  const parsed = parseCSV(text);
+  let botOwners = 0;
+  const parsed = parseCSV(text).map(l => {
+    if (!isNotAPerson(l.broker)) return l;
+    botOwners++;
+    return { ...l, broker: undefined };
+  });
   if (parsed.length === 0) return fail('The file has no rows.');
 
   const withId = parsed.filter(l => !l.loadId.startsWith('AUTO-'));
@@ -55,6 +67,9 @@ export function checkHistoryCsv(text: string): HistoryImportCheck {
   const skippedNoDate = withId.length - dated.length;
   if (skippedNoId) warnings.push(`${skippedNoId.toLocaleString('en-US')} rows have no load ID and were skipped.`);
   if (skippedNoDate) warnings.push(`${skippedNoDate.toLocaleString('en-US')} loads have no pickup or delivery date and were skipped.`);
+  if (botOwners) {
+    warnings.push(`${botOwners.toLocaleString('en-US')} loads list TurvoBot as account owner, so they show as Unassigned in people filters and Productivity.`);
+  }
   if (!['broker', 'operator', 'account_owner'].some(h => header.has(h))) {
     warnings.push('No broker column, so these loads show as Unassigned in people filters and Productivity.');
   }

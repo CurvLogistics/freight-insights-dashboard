@@ -28,3 +28,34 @@ describe('Historical Turvo CSV import checks', () => {
     expect(c.warnings.join(' ')).toMatch(/No broker column/);
   });
 });
+
+describe('Turvo Shipment Summary export', () => {
+  const csv = [
+    'Shipment ID,Status,Pickup date,Delivery date,Customer,Carrier,Account owner,Origin,Destination,Equipment,Customer bill,Carrier and other pay',
+    'CL-20001,Completed,11/03/2025,11/05/2025,S. KATZMAN PRODUCE INC.,PRIME INC,TurvoBot,"Pharr, TX","Bronx, NY",Reefer,"$8,500.00","$7,400.00"',
+    'CL-20002,Completed,11/04/2025,11/06/2025,FARMERS BEST,KG XPRESS,Wayne Pearson,"Pharr, TX","Houston, TX",Reefer,"$1,900.00","$1,650.00"',
+    'CL-20003,Canceled,11/04/2025,,FARMERS BEST,,TurvoBot,"Pharr, TX","Houston, TX",Reefer,$0.00,$0.00',
+  ].join('\n');
+
+  it('reads every column it needs', () => {
+    const c = checkHistoryCsv(csv);
+    expect(c.error).toBeNull();
+    expect(c.loads[1]).toMatchObject({
+      loadId: 'CL-20002', shipmentStatus: 'Completed', pickupDate: '2025-11-04', deliveryDate: '2025-11-06',
+      customerName: 'FARMERS BEST', carrierName: 'KG XPRESS', broker: 'Wayne Pearson',
+      originCity: 'Pharr', originState: 'TX', destinationCity: 'Houston', destinationState: 'TX',
+      equipmentType: 'Reefer', revenue: 1900, carrierCost: 1650,
+    });
+  });
+
+  it('imports TurvoBot loads with no broker (Unassigned), not as a person', () => {
+    const c = checkHistoryCsv(csv);
+    expect(c.loads[0].broker).toBeUndefined();
+    expect(c.loads[2].broker).toBeUndefined();
+    expect(c.warnings.join(' ')).toMatch(/2 loads list TurvoBot/);
+  });
+
+  it('keeps canceled loads in the file (the dashboard leaves them out of every metric)', () => {
+    expect(checkHistoryCsv(csv).loads.map(l => l.shipmentStatus)).toContain('Canceled');
+  });
+});
