@@ -78,9 +78,9 @@ export async function importHistoricalLoads(
   getToken: GetSessionToken,
   loads: Load[],
   onProgress?: (done: number, total: number) => void,
-): Promise<{ added: number; skipped: number }> {
+): Promise<{ added: number; updated: number; skipped: number }> {
   const BATCH = 1000;
-  let added = 0, skipped = 0;
+  let added = 0, updated = 0, skipped = 0;
   for (let i = 0; i < loads.length; i += BATCH) {
     const res = await fetch('/api/import', {
       method: 'POST',
@@ -91,8 +91,9 @@ export async function importHistoricalLoads(
     if (!res.ok) throw new Error(`Import error ${res.status}: ${await res.text()}`);
     const data = await res.json();
     added += data.added ?? 0;
+    updated += data.updated ?? 0;
     skipped += data.skipped ?? 0;
     onProgress?.(Math.min(i + BATCH, loads.length), loads.length);
   }
-  return { added, skipped };
+  return { added, updated, skipped };
 }

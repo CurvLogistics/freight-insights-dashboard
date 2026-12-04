@@ -136,8 +136,9 @@ function HistoryImportCard() {
       const check = checkHistoryCsv(await file.text());
       if (check.error) { setMessage(null); setError(check.error); return; }
       setWarnings(check.warnings);
-      const { added, skipped } = await importHistoricalLoads(getToken, check.loads, (d, t) => setMessage(`Uploading ${d.toLocaleString('en-US')} / ${t.toLocaleString('en-US')}…`));
-      setMessage(`Added ${added.toLocaleString('en-US')} historical loads (${skipped.toLocaleString('en-US')} already synced from Turvo were kept as-is).`);
+      const { added, updated, skipped } = await importHistoricalLoads(getToken, check.loads, (d, t) => setMessage(`Uploading ${d.toLocaleString('en-US')} / ${t.toLocaleString('en-US')}…`));
+      const n = (x: number) => x.toLocaleString('en-US');
+      setMessage(`Added ${n(added)} historical loads${updated ? `, updated ${n(updated)} imported earlier` : ''} (${n(skipped)} already synced from Turvo were kept as-is).`);
       await refreshLoads();
     } catch (err) {
       setMessage(null);

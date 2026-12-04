@@ -200,7 +200,7 @@ export function parseCSV(text: string): Load[] {
     delivery_date: 'deliveryDate', deliverydate: 'deliveryDate', delivery: 'deliveryDate',
     scheduled_pickup: 'scheduledPickupDate', scheduled_pickup_date: 'scheduledPickupDate',
     scheduled_delivery: 'scheduledDeliveryDate', scheduled_delivery_date: 'scheduledDeliveryDate',
-    revenue: 'revenue', customer_bill: 'revenue', netrevenue: 'revenue', net_revenue: 'revenue',
+    revenue: 'revenue', customer_bill: 'revenue',
     total_revenue: 'revenue', customer_total: 'revenue',    carrier_cost: 'carrierCost',  netcarriercosts: 'carrierCost', 
     net_carrier_costs: 'carrierCost', carrier_total: 'carrierCost', carriercost: 'carrierCost', cost: 'carrierCost', carrier_and_other_pay: 'carrierCost',
     ready_to_bill_date: 'readyToBillDate', readytobilldate: 'readyToBillDate', ready_to_bill: 'readyToBillDate',

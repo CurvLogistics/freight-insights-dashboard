@@ -5,7 +5,14 @@ import { parseCSV } from '@/lib/computeLoads';
 describe('Historical Turvo CSV import checks', () => {
   it('reads Turvo report column names (Custom ID, Lane Start/End, Net Revenue)', () => {
     const [l] = parseCSV('\uFEFFExternalId,TurvoId,CustomId,LaneStart,LaneEnd,Status,NetRevenue,NetCarrierCosts\nCL-1,99,CL-1,"PHARR, TX, US","BRONX, NY, US",Completed,1000.5,800\n');
-    expect(l).toMatchObject({ loadId: 'CL-1', originCity: 'PHARR', originState: 'TX', destinationCity: 'BRONX', destinationState: 'NY', revenue: 1000.5, carrierCost: 800 });
+    expect(l).toMatchObject({ loadId: 'CL-1', originCity: 'PHARR', originState: 'TX', destinationCity: 'BRONX', destinationState: 'NY', carrierCost: 800 });
+    // "Net revenue" is Turvo's margin, never the customer bill.
+    expect(l.revenue).toBeUndefined();
+  });
+
+  it('uses Customer bill as revenue even when the file also has Net revenue (margin)', () => {
+    const [l] = parseCSV('Shipment ID,Pickup date,Customer bill,Carrier and other pay,Net revenue\nCL-19749,11/01/2025,"$6,100.00","$5,700.00",$400.00\n');
+    expect(l).toMatchObject({ loadId: 'CL-19749', revenue: 6100, carrierCost: 5700 });
   });
 
   it('rejects an export with no dates, saying what is missing', () => {
