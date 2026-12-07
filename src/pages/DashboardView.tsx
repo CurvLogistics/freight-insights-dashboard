@@ -16,7 +16,7 @@ import { finRev, finCost, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQ
 import LoadListDrawer from '@/components/LoadListDrawer';
 import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
 import { formatUSShortDate, formatUSDate } from '@/lib/dates';
-import { getDatasetBounds } from '@/lib/comparison';
+import { getDatasetBounds, getComparisonWindow } from '@/lib/comparison';
 import { LANE_COMPARE_PRESETS, laneCompareRanges, type LaneComparePreset, type LaneCompareRanges } from '@/lib/laneComparison';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import DateInputUS from '@/components/DateInputUS';
@@ -68,6 +68,28 @@ export default function DashboardView() {
       modeLabel: kpiPrev.coveredDays != null ? `${modeLabel} (est.)` : modeLabel, title,
     };
   }, [kpiPrev, kpiPrevLoads, comparisonMode]);
+
+  // Same period last year for whatever dates are selected (e.g. Rolling 7 → the same 7 days last year),
+  // shown on the KPI cards next to the main comparison. When the toggle is already "same period last
+  // year", the main line is that comparison, so this second line is skipped.
+  const yoyWindow = useMemo(() => getComparisonWindow(filters.dateRange, 'yoy', periodLoads), [filters.dateRange, periodLoads]);
+  const yoyMetrics = useMemo(() => {
+    if (comparisonMode === 'yoy') return null;
+    const { range, covered, partial } = yoyWindow;
+    if (!range || (!covered && !partial)) return null;
+    const ls = applyFocus(selectLoads(periodLoads, filters, covered ? range : partial!.range, viewMode), dashFilter);
+    if (ls.length === 0) return null;
+    const a = aggregate(ls);
+    const k = covered ? 1 : partial!.scale;
+    const dates = `${formatUSDate(range.start)} – ${formatUSDate(range.end)}`;
+    const title = covered
+      ? `Same period last year: ${dates} (${daysInRange(range)} days, same filters).`
+      : `Same period last year: ${dates}. Only ${partial!.coveredDays} of those ${partial!.totalDays} days are synced, so loads, revenue and profit are scaled up to ${partial!.totalDays} days (estimate). Margin % is not scaled.`;
+    return {
+      revenue: a.revenue * k, profit: a.profit * k, margin: a.margin, loads: a.loads * k,
+      label: covered ? 'vs same period last year' : 'vs same period last year (est.)', title,
+    };
+  }, [comparisonMode, yoyWindow, periodLoads, filters, viewMode, dashFilter]);
 
   // Build comparison rows for entities
   const buildComparisonRows = useCallback((
@@ -275,19 +297,31 @@ export default function DashboardView() {
         <KPICard headline title="Loads" value={totalLoads.toLocaleString('en-US')} icon={Package} color="primary"
           subtitle={`${formatUSDate(filters.dateRange.start)} – ${formatUSDate(filters.dateRange.end)} · ${daysInRange(filters.dateRange)} days`}
           tip={METRIC_INFO.filteredLoads.text} tipSource={METRIC_INFO.filteredLoads.source}
-          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
+          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: totalLoads, previous: yoyMetrics.loads } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title}
           footnote={`of ${dq.totalLoads.toLocaleString('en-US')} active loads on file (all dates)`}
           footnoteTip={`All active loads synced from Turvo, every date, for the current people / team / equipment filters — the date range doesn't apply. Canceled and draft loads are excluded (${rawLoads.length.toLocaleString('en-US')} synced in total). Same base as Data Quality.`} />
         <KPICard title="Total Revenue" value={fmtKpi(totalRevenue)} exact={fmt(totalRevenue)} icon={DollarSign} color="primary" note={revenueNote}
           tip={METRIC_INFO.totalRevenue.text} tipSource={METRIC_INFO.totalRevenue.source}
-          comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} />
+          comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: totalRevenue, previous: yoyMetrics.revenue } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title} />
         <KPICard title="Gross Profit" value={fmtKpi(totalProfit)} exact={fmt(totalProfit)} icon={totalProfit >= 0 ? TrendingUp : TrendingDown} color="accent" note={profitNote}
-          comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
+          comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: totalProfit, previous: yoyMetrics.profit } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title}
           tip={METRIC_INFO.grossProfit.text} tipSource={METRIC_INFO.grossProfit.source} />
         <KPICard title="Margin %" value={pct(avgMargin)} icon={BarChart3} color="accent" note={profitNote}
-          comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
+          comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: avgMargin, previous: yoyMetrics.margin } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title}
           tip={METRIC_INFO.marginPct.text} tipSource={METRIC_INFO.marginPct.source} />
       </div>
+
+      {/* Same period last year for the selected dates, whatever the comparison toggle is */}
+      {comparisonMode !== 'yoy' && yoyWindow.range && (
+        <p className="text-[11px] text-muted-foreground -mt-2">
+          Same period last year: {formatUSDate(yoyWindow.range.start)} – {formatUSDate(yoyWindow.range.end)}
+          {yoyMetrics
+            ? (yoyWindow.covered ? '' : ' (only partly synced, so the cards show a scaled estimate)')
+            : yoyWindow.covered || yoyWindow.partial
+              ? ' — no loads on those dates for the current filters.'
+              : ` — not available: our data starts ${formatUSDate(yoyWindow.dataStart)}. Import older Turvo history in Settings to compare.`}
+        </p>
+      )}
 
       {/* One person / group vs a period that uses imported history: say the person split is estimated */}
       {filters.owners.length > 0 && kpiPrevLoads.length > 0 && countEstimated(kpiPrevLoads) > 0 && (
@@ -453,6 +487,10 @@ interface KPICardProps {
   compLabel?: string;
   /** Hover text on the change line: exact comparison dates (and scaling, if estimated). */
   compTitle?: string;
+  /** Second change line: same period last year, shown whatever the comparison toggle is. */
+  yoy?: { current: number; previous: number };
+  yoyLabel?: string;
+  yoyTitle?: string;
   tip?: string;
   tipSource?: string;
   note?: string;
@@ -467,24 +505,37 @@ interface KPICardProps {
   footnoteTip?: string;
 }
 
-function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', compTitle, tip, tipSource, note, exact, headline, subtitle, footnote, footnoteTip }: KPICardProps) {
-  let changeEl: React.ReactNode = null;
-  if (comparison && comparison.previous > 0) {
-    const diff = comparison.current - comparison.previous;
-    const pctChange = (diff / comparison.previous) * 100;
-    const isPositive = diff > 0;
-    const isNeutral = diff === 0;
-    const colorClass = isNeutral ? 'text-muted-foreground' : isPositive ? 'text-success' : 'text-destructive';
-    const arrow = isPositive ? '↑' : isNeutral ? '–' : '↓';
-    const absFmt = isMargin ? `${Math.abs(diff).toFixed(1)}pp` : isCount ? Math.round(Math.abs(diff)).toLocaleString('en-US') : fmtCompact(Math.abs(diff));
-    changeEl = (
-      <p className={`${headline ? 'text-sm' : 'text-xs'} font-medium mt-1 cursor-help ${colorClass}`} title={compTitle}>
-        {arrow} {isPositive ? '+' : diff < 0 ? '-' : ''}{absFmt} / {isPositive ? '+' : ''}{pctChange.toFixed(0)}% {compLabel}
-      </p>
-    );
-  } else if (comparison && comparison.previous === 0 && comparison.current > 0) {
-    changeEl = <p className="text-xs font-medium mt-1 text-muted-foreground">No prior period data</p>;
-  }
+function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCount, compLabel = 'vs prior', compTitle, yoy, yoyLabel = 'vs same period last year', yoyTitle, tip, tipSource, note, exact, headline, subtitle, footnote, footnoteTip }: KPICardProps) {
+  const fmtDiff = (n: number) => (isMargin ? `${n.toFixed(1)}pp` : isCount ? Math.round(n).toLocaleString('en-US') : fmtCompact(n));
+  const fmtValue = (n: number) => (isMargin ? pct(n) : isCount ? Math.round(n).toLocaleString('en-US') : fmtCompact(n));
+  // One "↑ +12 / +8% vs …" line. Used for the main comparison and for same period last year.
+  const changeLine = (
+    cmp: { current: number; previous: number } | undefined,
+    label: string,
+    title: string | undefined,
+    emptyText: string,
+    showPrevious = false,
+  ): React.ReactNode => {
+    if (!cmp) return null;
+    if (cmp.previous > 0) {
+      const diff = cmp.current - cmp.previous;
+      const pctChange = (diff / cmp.previous) * 100;
+      const isPositive = diff > 0;
+      const isNeutral = diff === 0;
+      const colorClass = isNeutral ? 'text-muted-foreground' : isPositive ? 'text-success' : 'text-destructive';
+      const arrow = isPositive ? '↑' : isNeutral ? '–' : '↓';
+      return (
+        <p className={`${headline ? 'text-sm' : 'text-xs'} font-medium mt-1 cursor-help ${colorClass}`} title={title}>
+          {arrow} {isPositive ? '+' : diff < 0 ? '-' : ''}{fmtDiff(Math.abs(diff))} / {isPositive ? '+' : ''}{pctChange.toFixed(0)}% {label}
+          {showPrevious && <span className="text-muted-foreground font-normal"> ({fmtValue(cmp.previous)})</span>}
+        </p>
+      );
+    }
+    if (cmp.previous === 0 && cmp.current > 0) return <p className="text-xs font-medium mt-1 text-muted-foreground">{emptyText}</p>;
+    return null;
+  };
+  const changeEl = changeLine(comparison, compLabel, compTitle, 'No prior period data');
+  const yoyEl = changeLine(yoy, yoyLabel, yoyTitle, 'No loads in the same period last year', true);
 
   return (
     <Card className={headline ? 'sm:col-span-2 border-primary/40 bg-primary/5' : undefined}>
@@ -495,6 +546,7 @@ function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCoun
             {subtitle && <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>}
             <p className={`${headline ? 'text-5xl' : 'text-2xl'} font-bold mt-1 font-mono whitespace-nowrap`} title={exact}>{value}</p>
             {changeEl}
+            {yoyEl}
             {note && <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{note}</p>}
             {footnote && (
               <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1">

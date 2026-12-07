@@ -71,7 +71,7 @@ export const METRIC_INFO = {
 
   // ── Carrier & Customer scorecards ───────────────────────────
   scTotalLoads: {
-    text: 'Loads in the current filters, across all carriers/customers listed below.',
+    text: 'Loads in the current filters, across all carriers/customers listed below. Split-billed loads appear under each customer but count once here.',
     source: 'Shipments from Turvo, synced daily.',
   },
   scTotalSpend: {

@@ -254,18 +254,22 @@ export default function CustomerScorecardView() {
   }, [filtered, sortKey, sortDir]);
 
   const totals = useMemo(() => customerTotals(customers), [customers]);
+  // Total Loads = distinct loads, like the Executive Overview. Rows still count a
+  // split-billed load once per customer, so they can add up to more than this.
+  const distinctLoads = useMemo(() => new Set(regionLoads.map(l => l.loadId)).size, [regionLoads]);
 
   // Same totals for the comparison period (prior period of the same length, or last year),
   // with the same region filter. Totals are scaled when only part of that period is synced.
   const changes = useMemo(() => {
     if (!kpiPrev) return null;
     const p = customerTotals(buildCustomerRows(kpiPrev.loads.filter(inRegion)));
+    const prevDistinct = new Set(kpiPrev.loads.filter(inRegion).map(l => l.loadId)).size;
     const k = kpiPrev.scale;
     const { label, title } = comparisonText(kpiPrev, comparisonMode);
     const c = (current: number, previous: number, kind: KpiChange['kind'], higherIsBetter?: boolean | null): KpiChange =>
       ({ current, previous, kind, higherIsBetter, label, title });
     return {
-      loads: c(totals.loads, p.loads * k, 'count'),
+      loads: c(distinctLoads, prevDistinct * k, 'count'),
       revenue: c(totals.revenue, p.revenue * k, 'money'),
       cost: c(totals.cost, p.cost * k, 'money', null),
       profit: c(totals.profit, p.profit * k, 'money'),
@@ -273,7 +277,7 @@ export default function CustomerScorecardView() {
       // A lane count can't be scaled from fewer days, so only compare it on a fully synced period.
       activeLanes: kpiPrev.coveredDays == null ? c(totals.activeLanes, p.activeLanes, 'count') : null,
     };
-  }, [kpiPrev, comparisonMode, buildCustomerRows, inRegion, totals]);
+  }, [kpiPrev, comparisonMode, buildCustomerRows, inRegion, totals, distinctLoads]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -294,7 +298,7 @@ export default function CustomerScorecardView() {
           <DataTrustBadge level="partial" tooltip="Financials depend on complete revenue and cost data. Service metrics require timestamps." />
         </div>
         <p className="text-muted-foreground text-sm mt-1">
-          {totals.customers} customers · {totals.loads.toLocaleString('en-US')} loads
+          {totals.customers} customers · {distinctLoads.toLocaleString('en-US')} loads
           {regionFilter !== 'all' && <span className="ml-1 text-primary">· {regionFilter} region</span>}
         </p>
       </div>
@@ -317,7 +321,7 @@ export default function CustomerScorecardView() {
 
       {/* KPI Bar */}
       <div className={`grid grid-cols-2 ${shareView ? 'md:grid-cols-4' : 'md:grid-cols-6'} gap-3`}>
-        <KPICard label="Total Loads" value={totals.loads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} change={changes?.loads} />
+        <KPICard label="Total Loads" value={distinctLoads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} change={changes?.loads} />
         <KPICard label="Total Revenue" value={fmt(totals.revenue)} info={METRIC_INFO.scTotalRevenue} change={changes?.revenue} />
         {!shareView && <KPICard label="Total Spend" value={fmt(totals.cost)} info={METRIC_INFO.scTotalSpend} change={changes?.cost} />}
         {!shareView && <KPICard label="Total Profit" value={fmt(totals.profit)} good={totals.profit > 0} info={METRIC_INFO.scTotalProfit} change={changes?.profit} />}

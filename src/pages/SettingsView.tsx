@@ -55,7 +55,7 @@ function TurvoSyncCard({ canSync }: { canSync: boolean }) {
               Turvo Sync
             </CardTitle>
             <CardDescription>
-              Shipments are pulled from Turvo every day at about 5 AM ET. Credentials are stored on the server, never in the browser.
+              Shipments are pulled from Turvo twice a day, around 4 AM and 12 PM ET. Credentials are stored on the server, never in the browser.
             </CardDescription>
           </div>
           <div className="flex gap-2 shrink-0">

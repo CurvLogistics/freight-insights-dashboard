@@ -95,6 +95,17 @@ const makeDefaultFilters = (): Filters => ({
   search: '',
 });
 
+/** The people / group picked in the toolbar, kept per browser so a refresh doesn't reset it. */
+const OWNERS_KEY = 'freightops.selectedOwners';
+const readSavedOwners = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(OWNERS_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { getToken } = useAuth();
     // Everything the server sends: API loads + imported CSV history. Split right below.
@@ -112,7 +123,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('prior');
   const [timeframePreset, setTimeframePresetState] = useState<TimeframePreset>(DEFAULT_PRESET);
   const [viewMode, setViewMode] = useState<ViewMode>('booked');
-  const [filters, setFilters] = useState<Filters>(makeDefaultFilters);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...makeDefaultFilters(), owners: readSavedOwners() }));
+  // Save the selection whenever it changes ("Whole team" / Clear filters saves an empty list).
+  useEffect(() => {
+    try { localStorage.setItem(OWNERS_KEY, JSON.stringify(filters.owners)); } catch { /* storage blocked */ }
+  }, [filters.owners]);
   const importBusy = false;
 
   const refreshLoads = useCallback(async () => {
@@ -164,6 +179,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const active = useMemo(() => rawLoads.filter(isActiveLoad), [rawLoads]);
   const teams = useMemo(() => [...new Set(active.map(teamOf))].sort(), [active]);
   const owners = useMemo(() => [...new Set(active.map(ownerOf))].sort((a, b) => a.localeCompare(b)), [active]);
+  // Drop saved people who are no longer in the data (renamed or left), so a stale
+  // selection doesn't quietly show 0 loads.
+  useEffect(() => {
+    if (owners.length === 0) return; // still loading
+    setFilters(f => {
+      const kept = f.owners.filter(o => owners.includes(o));
+      return kept.length === f.owners.length ? f : { ...f, owners: kept };
+    });
+  }, [owners]);
   const equipmentTypes = useMemo(() => [...new Set(active.map(l => l.equipmentType).filter(Boolean) as string[])].sort(), [active]);
 
   const loads = useMemo(
