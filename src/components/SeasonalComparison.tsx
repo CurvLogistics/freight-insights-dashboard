@@ -54,7 +54,7 @@ export default function SeasonalComparison() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <CalendarRange className="w-4 h-4 text-primary" />
-            Same month, year over year
+            Monthly / annual comparison
           </CardTitle>
           <Select value={month} onValueChange={setPicked}>
             <SelectTrigger className="h-8 w-52 text-xs"><SelectValue /></SelectTrigger>
