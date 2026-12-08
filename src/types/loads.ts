@@ -21,6 +21,14 @@ export interface Load {
   originState?: string;
   destinationCity?: string;
   destinationState?: string;
+  /** Pickup / delivery zip, once the Turvo sync sends them (used for regions, lib/regions.ts). */
+  originZip?: string;
+  destinationZip?: string;
+  /** Stops from the Turvo sync (stop_fields): counts decide point-to-point vs multi-stop (lib/stops.ts). */
+  pickupCount?: number;
+  deliveryCount?: number;
+  /** Every stop in order (first pickup … last delivery). */
+  stops?: { seq: number; type: string | null; city?: string | null; state?: string | null; zip?: string | null }[];
   broker?: string;
   /** True when `broker` was worked out from customer + lane (imported history with no sales rep). */
   brokerEstimated?: boolean;

@@ -9,6 +9,7 @@ import { useRole } from '@/auth/useRole';
 import { isActiveLoad } from '@/lib/computeLoads';
 import DateInputUS from '@/components/DateInputUS';
 import TeamFilter from '@/components/TeamFilter';
+import { REGION_NAMES } from '@/lib/regions';
 import PeopleFilter from '@/components/PeopleFilter';
 import { VIEW_MODE_HELP } from '@/lib/filters';
 import { usePendingUsers } from '@/hooks/usePendingUsers';
@@ -252,6 +253,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 />
               </>
             )}
+
+            {/* Pickup / delivery regions (lib/regions.ts) */}
+            <Select value={filters.pickupRegion ?? 'all'} onValueChange={v => setFilters(f => ({ ...f, pickupRegion: v }))}>
+              <SelectTrigger className="h-9 w-48 text-xs" aria-label="Pickup region"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Pickup Regions</SelectItem>
+                {REGION_NAMES.map(r => <SelectItem key={r} value={r}>Pickup: {r}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filters.deliveryRegion ?? 'all'} onValueChange={v => setFilters(f => ({ ...f, deliveryRegion: v }))}>
+              <SelectTrigger className="h-9 w-48 text-xs" aria-label="Delivery region"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Delivery Regions</SelectItem>
+                {REGION_NAMES.map(r => <SelectItem key={r} value={r}>Delivery: {r}</SelectItem>)}
+              </SelectContent>
+            </Select>
 
             {/* Equipment */}
             <Select value={filters.equipmentType} onValueChange={v => setFilters(f => ({ ...f, equipmentType: v }))}>
