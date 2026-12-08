@@ -18,6 +18,7 @@ export const PAGES = {
   'carrier-scorecard': 'Carrier Scorecard',
   'cash-flow': 'Cash Flow',
   exceptions: 'Exception Center',
+  scorecard: 'Weekly Scorecard',
   insights: 'Insights',
   settings: 'Settings',
 } as const;

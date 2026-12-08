@@ -12,6 +12,7 @@ import CustomerScorecardView from '@/pages/CustomerScorecardView';
 import CarrierScorecardView from '@/pages/CarrierScorecardView';
 import CashFlowView from '@/pages/CashFlowView';
 import InsightsView from '@/pages/InsightsView';
+import ScorecardView from '@/pages/ScorecardView';
 import SettingsView from '@/pages/SettingsView';
 
 function ViewRouter() {
@@ -42,6 +43,7 @@ function ViewRouter() {
     case 'customer-scorecard': return <CustomerScorecardView />;
     case 'carrier-scorecard': return <CarrierScorecardView />;
     case 'cash-flow': return <CashFlowView />;
+    case 'scorecard': return <ScorecardView />;
     case 'insights': return <InsightsView />;
     case 'settings': return <SettingsView />;
     default: return <DashboardView />;
