@@ -43,10 +43,17 @@ export const PERMISSIONS = {
 
 const ALL_PAGES = PAGE_IDS.map(id => `page.${id}` as const);
 
-/** Admin always has everything. Management and Broker match the behaviour before this list existed. */
+/** Pages a Broker never sees: Cash Flow is company AR/AP, Settings has nothing for them. */
+const BROKER_HIDDEN_PAGES: `page.${PageId}`[] = ['page.cash-flow', 'page.settings'];
+
+/**
+ * Admin always has everything. Broker: only loads where they're the broker (filtered on the server),
+ * Ask Claude limited to their own loads, and no company figures of any kind: no company lane rates
+ * ('lanes.market' is not given, so the server refuses /api/lane-rates), no Cash Flow, no Settings.
+ */
 export const ROLE_PERMISSIONS: Record<Exclude<Role, 'admin'>, Permission[]> = {
   management: ['loads.all', 'askClaude', ...ALL_PAGES],
-  user: ['lanes.market', 'askClaude', ...ALL_PAGES.filter(p => p !== 'page.settings')],
+  user: ['askClaude', ...ALL_PAGES.filter(p => !BROKER_HIDDEN_PAGES.includes(p))],
 };
 
 /** Clerk metadata can hold anything; unknown or missing roles are treated as Broker. */

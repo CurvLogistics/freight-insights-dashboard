@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useData } from '@/context/DataContext';
+import { useRole } from '@/auth/useRole';
 import { useSavedGroups } from '@/hooks/useSavedGroups';
 import { groupForSelection } from '@/lib/peopleGroups';
 import { topLanesByVolume, type NameCount } from '@/lib/topLanes';
@@ -19,13 +20,16 @@ const list = (items: NameCount[], max: number, short = false) =>
 export default function TopLanesCard() {
   const { loads, filters } = useData();
   const { groups } = useSavedGroups();
+  // A Broker only has their own loads: no team, no people filter, no "Run by"
+  const { canSeeAll } = useRole();
   const [limit, setLimit] = useState(10);
   const rows = useMemo(() => topLanesByVolume(loads, limit), [loads, limit]);
 
-  const who = filters.owners.length === 0 ? 'Whole team'
+  const who = !canSeeAll ? 'Your loads'
+    : filters.owners.length === 0 ? 'Whole team'
     : groupForSelection(filters.owners, groups)?.name
     ?? (filters.owners.length <= 2 ? filters.owners.join(' + ') : `${filters.owners.length} people`);
-  const showAgents = filters.owners.length !== 1;
+  const showAgents = canSeeAll && filters.owners.length !== 1;
 
   return (
     <Card>
@@ -44,9 +48,11 @@ export default function TopLanesCard() {
             ))}
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Pick a person or group in the people filter to see their strongest lanes{showAgents ? ', and who runs each one' : ''}.
-        </p>
+        {canSeeAll && (
+          <p className="text-xs text-muted-foreground">
+            Pick a person or group in the people filter to see their strongest lanes{showAgents ? ', and who runs each one' : ''}.
+          </p>
+        )}
       </CardHeader>
       <CardContent className="p-0">
         {rows.length === 0 ? (
