@@ -401,7 +401,7 @@ export default function DashboardView() {
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-warning" />
             Data Quality <span className="font-normal text-muted-foreground">· all dates</span>
-            <InfoTip text="Canceled and draft loads are excluded. Click a number to see the loads and fix them in Turvo." />
+            <InfoTip text="Canceled and draft loads are excluded. Covers every date, not the selected range. Click a number to see the loads and fix them in Turvo." />
           </CardTitle>
         </CardHeader>
         <CardContent>
