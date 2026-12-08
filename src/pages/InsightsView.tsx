@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useData } from '@/context/DataContext';
 import { finRev, finCost } from '@/lib/computeLoads';
-import { customerShares, customerPart } from '@/lib/filters';
+import { customerShares, customerPart, aggregate } from '@/lib/filters';
 import { formatUSDate } from '@/lib/dates';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,14 @@ import { AlertTriangle, TrendingUp, Target, Eye, Info, CircleAlert } from 'lucid
 import InfoTip from '@/components/InfoTip';
 import { DataTrustBadge, DataWarnings } from '@/components/DataTrust';
 
-const fmt = (n: number) => n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `$${(n / 1_000).toFixed(0)}K` : `$${n.toLocaleString('en-US')}`;
+const fmt = (n: number) => {
+  const a = Math.abs(n), s = n < 0 ? '-' : '';
+  return a >= 1_000_000 ? `${s}$${(a / 1_000_000).toFixed(2)}M` : a >= 1_000 ? `${s}$${(a / 1_000).toFixed(0)}K` : `${s}$${Math.round(a).toLocaleString('en-US')}`;
+};
+/** Exact dollars, as on the Executive Overview KPI cards. */
+const dollars = (n: number) => `${n < 0 ? '-' : ''}$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+/** Loads with both revenue and carrier cost: the only ones counted in profit / margin. */
+const hasFin = (l: Parameters<typeof aggregate>[0][number]) => aggregate([l]).finLoads > 0;
 const signed = (n: number) => n >= 0 ? `+${n.toLocaleString('en-US')}` : n.toLocaleString('en-US');
 const signedFmt = (n: number) => n >= 0 ? `+${fmt(Math.abs(n))}` : `-${fmt(Math.abs(n))}`;
 
@@ -38,30 +45,28 @@ function cleanCustomer(raw: string) {
 }
 
 export default function InsightsView() {
-  const { loads, prevLoads: prevPeriodLoads, compWindow: comp, filters, comparisonMode, timeframePreset } = useData();
+  const { loads, prevLoads: prevPeriodLoads, kpiPrev, compWindow: comp, filters, comparisonMode, timeframePreset } = useData();
 
   const insights = useMemo(() => {
     const curLoads = loads;
 
-    const hasComp = comp.covered && !!comp.range;
+    // Same numbers as the Executive Overview KPI cards: aggregate() for both periods and
+    // kpiPrev (scaled when the comparison window is only partly synced).
+    const hasComp = !!kpiPrev && kpiPrev.loads.length > 0;
     const vsLabel = comparisonMode === 'yoy' ? 'vs last year' : 'vs prior period';
-    const prevLoads = prevPeriodLoads;
+    const prevLoads = prevPeriodLoads; // lane analysis: fully synced window only
 
-    const curCount = curLoads.length;
-    const curRev = curLoads.reduce((s, l) => s + (l.revenue || 0), 0);
-    const curFinRev = curLoads.reduce((s, l) => s + finRev(l), 0);
-    const curCost = curLoads.reduce((s, l) => s + finCost(l), 0);
-    const curProfit = curFinRev - curCost;
-    const curMargin = curFinRev > 0 ? (curProfit / curFinRev) * 100 : 0;
+    const cur = aggregate(curLoads);
+    const prev = kpiPrev ? aggregate(kpiPrev.loads) : null;
+    const k = kpiPrev?.scale ?? 1;
 
-    const prevCount = prevLoads.length;
-    const prevRev = prevLoads.reduce((s, l) => s + (l.revenue || 0), 0);
-    const prevFinRev = prevLoads.reduce((s, l) => s + finRev(l), 0);
-    const prevCost = prevLoads.reduce((s, l) => s + finCost(l), 0);
-    const prevProfit = prevFinRev - prevCost;
-    const prevMargin = prevFinRev > 0 ? (prevProfit / prevFinRev) * 100 : 0;
+    const curCount = cur.loads, curRev = cur.revenue, curProfit = cur.profit, curMargin = cur.margin;
+    const prevCount = prev ? prev.loads * k : 0;
+    const prevRev = prev ? prev.revenue * k : 0;
+    const prevProfit = prev ? prev.profit * k : 0;
+    const prevMargin = prev ? prev.margin : 0;
 
-    const dLoads = curCount - prevCount;
+    const dLoads = Math.round(curCount - prevCount);
     const dRev = curRev - prevRev;
     const dProfit = curProfit - prevProfit;
     const dMargin = curMargin - prevMargin;
@@ -71,7 +76,7 @@ export default function InsightsView() {
     curLoads.flatMap(l => customerShares(l).map(sh => customerPart(l, sh))).forEach(l => {
       const name = l.customerName || 'Unknown';
       const e = custMap.get(name) || { rev: 0, cost: 0, loads: 0 };
-      e.rev += finRev(l); e.cost += finCost(l); e.loads++;
+      if (hasFin(l)) { e.rev += finRev(l); e.cost += finCost(l); } e.loads++;
       custMap.set(name, e);
     });
     const topCusts = [...custMap.entries()]
@@ -83,13 +88,13 @@ export default function InsightsView() {
     curLoads.forEach(l => {
       const key = l.lane || 'Unknown';
       const e = laneMap.get(key) || { curRev: 0, curCost: 0, curLoads: 0, prevRev: 0, prevCost: 0, prevLoads: 0 };
-      e.curRev += finRev(l); e.curCost += finCost(l); e.curLoads++;
+      e.curLoads++; if (hasFin(l)) { e.curRev += finRev(l); e.curCost += finCost(l); }
       laneMap.set(key, e);
     });
     prevLoads.forEach(l => {
       const key = l.lane || 'Unknown';
       const e = laneMap.get(key) || { curRev: 0, curCost: 0, curLoads: 0, prevRev: 0, prevCost: 0, prevLoads: 0 };
-      e.prevRev += finRev(l); e.prevCost += finCost(l); e.prevLoads++;
+      e.prevLoads++; if (hasFin(l)) { e.prevRev += finRev(l); e.prevCost += finCost(l); }
       laneMap.set(key, e);
     });
     const lanes = [...laneMap.entries()].map(([lane, d]) => {
@@ -159,12 +164,12 @@ export default function InsightsView() {
     const warnings: string[] = [];
     const missingCount = curLoads.filter(l => !l.revenue || !l.carrierCost).length;
     if (missingCount > 0) warnings.push(`${missingCount} loads missing revenue or cost`);
-        if (!hasComp && comp.reason) warnings.push(comp.reason);
-    else if (prevCount === 0) warnings.push(`No loads in the comparison period (${formatUSDate(comp.range?.start)}–${formatUSDate(comp.range?.end)})`);
+    if (!hasComp && comp.reason) warnings.push(comp.reason);
+    else if (kpiPrev?.coveredDays != null) warnings.push(`Comparison is an estimate: only ${kpiPrev.coveredDays} of ${kpiPrev.totalDays} days are synced, scaled up.`);
     warnings.push('Service metrics limited — missing appointment data');
 
     return { curCount, curRev, curProfit, curMargin, dLoads, dRev, dProfit, dMargin, biggestIssue, highlights, actions, warnings, hasComp };
-  }, [loads, prevPeriodLoads, comp, comparisonMode]);
+  }, [loads, prevPeriodLoads, kpiPrev, comp, comparisonMode]);
 
   const presetLabels: Record<string, string> = { rolling7: 'Rolling 7', rolling30: 'Rolling 30', mtd: 'MTD', qtd: 'QTD', ytd: 'YTD', custom: 'Custom' };
   const compLabels: Record<string, string> = { prior: 'vs Prior', yoy: 'vs YoY' };
@@ -172,6 +177,7 @@ export default function InsightsView() {
   if (filters.owners.length > 0) ctx.push(filters.owners.length <= 2 ? filters.owners.join(' + ') : `${filters.owners.length} people`);
   if (filters.excludedTeams.length > 0) ctx.push(`Excl. ${filters.excludedTeams.join(', ')}`);
   if (filters.equipmentType !== 'all') ctx.push(filters.equipmentType);
+  ctx.splice(1, 0, `${formatUSDate(filters.dateRange.start)} – ${formatUSDate(filters.dateRange.end)}`);
 
     const Delta = ({ val, display }: { val: number; display: string }) => !insights.hasComp ? null : (
     <span className={val < 0 ? 'text-destructive' : 'text-green-600 dark:text-green-400'}>({display})</span>
@@ -214,7 +220,7 @@ export default function InsightsView() {
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground flex items-center gap-1">Gross Profit <InfoTip text="Revenue minus carrier cost" /></span>
-            <span>{fmt(insights.curProfit)} <Delta val={insights.dProfit} display={signedFmt(insights.dProfit)} /></span>
+            <span>{dollars(insights.curProfit)} <Delta val={insights.dProfit} display={signedFmt(insights.dProfit)} /></span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground flex items-center gap-1">Margin <InfoTip text="Gross profit as a percentage of revenue. Change shown in percentage points (pp)." /></span>

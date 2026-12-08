@@ -116,7 +116,16 @@ export default function LoadListDrawer({
                 <tbody>
                   {rows.map(l => (
                     <tr key={l.loadId} className="border-b border-border/50 align-top">
-                      <td className="py-2 pr-2 font-mono text-xs whitespace-nowrap">{l.loadId}</td>
+                      <td className="py-2 pr-2 font-mono text-xs whitespace-nowrap">
+                        <button
+                          type="button"
+                          title="Copy load ID, then paste it into Turvo search"
+                          className="hover:underline"
+                          onClick={() => { void navigator.clipboard?.writeText(l.loadId); }}
+                        >
+                          {l.loadId}
+                        </button>
+                      </td>
                       <td className="py-2 pr-2">{l.customerName || '—'}</td>
                       <td className="py-2 pr-2">{l.carrierName || '—'}</td>
                       <td className="py-2 pr-2">{l.broker || '—'}</td>

@@ -14,7 +14,8 @@ import SeasonalComparison from '@/components/SeasonalComparison';
 import CompanyHealth from '@/components/CompanyHealth';
 import { ESTIMATED_PERSON_NOTE, countEstimated } from '@/lib/history';
 import { finRev, finCost, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
-import LoadListDrawer from '@/components/LoadListDrawer';
+import LoadListDrawer, { type ExtraColumn } from '@/components/LoadListDrawer';
+import MarginLosses from '@/components/MarginLosses';
 import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
 import { formatUSShortDate, formatUSDate } from '@/lib/dates';
 import { getDatasetBounds, getComparisonWindow } from '@/lib/comparison';
@@ -32,6 +33,20 @@ const fmtCompact = (n: number) => {
 };
 /** KPI card value: $1M+ as $5.31M so it fits the card; the exact amount shows on hover. */
 const fmtKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1_000_000).toFixed(2)}M` : fmt(n));
+/** Per-load profit / margin in load lists. Loads with no carrier cost yet show "—". */
+const loadFin = (l: Parameters<typeof aggregate>[0][number]) => aggregate([l]);
+const PROFIT_COLUMNS: ExtraColumn[] = [
+  {
+    label: 'Profit', align: 'right',
+    render: l => { const a = loadFin(l); return a.finLoads ? <span className={a.profit < 0 ? 'text-destructive font-semibold' : ''}>{fmt(a.profit)}</span> : '—'; },
+    csv: l => { const a = loadFin(l); return a.finLoads ? Math.round(a.profit) : ''; },
+  },
+  {
+    label: 'Margin', align: 'right',
+    render: l => { const a = loadFin(l); return a.finLoads ? <span className={a.profit < 0 ? 'text-destructive font-semibold' : ''}>{pct(a.margin)}</span> : '—'; },
+    csv: l => { const a = loadFin(l); return a.finLoads ? a.margin.toFixed(1) : ''; },
+  },
+];
 const rangeLabel = (r: { start: string; end: string }) => `${formatUSDate(r.start)} – ${formatUSDate(r.end)}`;
 
 const SHOW_BROKER_COMPARISON = false;
@@ -483,6 +498,9 @@ export default function DashboardView() {
         defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
         onRowClick={handleLaneClick('period')} selectedRow={dashFilter?.type === 'lane' ? dashFilter.value : null} />
 
+      {/* Where margin is lost, no history needed (catches always-losing / new / low-volume lanes) */}
+      <MarginLosses loads={filteredLoads} periodText={periodText} onLaneClick={handleLaneClick('period')} extraColumns={PROFIT_COLUMNS} />
+
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <InteractiveRankTable title={`Brokers · ${periodText}`} data={qualifiedBrokers.rows} footnote={qualifiedBrokers.note} emptyMessage={rankEmpty('brokers')}
           defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
@@ -504,8 +522,9 @@ export default function DashboardView() {
         open={laneDrawer != null}
         onOpenChange={o => { if (!o) setLaneDrawer(null); }}
         title={laneDrawer?.lane ?? ''}
-        description={laneDrawerData?.description}
+        description={laneDrawerData ? `${laneDrawerData.description} Click a load ID to copy it for Turvo search.` : undefined}
         loads={laneDrawerData?.loads ?? []}
+        extraColumns={PROFIT_COLUMNS}
       />
 
       {/* Business Intelligence Layer */}
