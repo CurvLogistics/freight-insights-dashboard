@@ -1,6 +1,6 @@
 import type { VercelRequest } from '@vercel/node';
 import { createClerkClient, verifyToken } from '@clerk/backend';
-import { can, normalizeRole, type Permission, type Role } from '../../src/auth/permissions.js';
+import { can, canAccess, cleanHidden, normalizeRole, type Permission, type Role } from '../../src/auth/permissions.js';
 
 export type { Role };
 
@@ -9,6 +9,8 @@ export interface AuthUser {
   role: Role;
   brokerName?: string;
   canSeeAll: boolean;
+  /** Sections an admin switched off for this user (enforced in requirePermission). */
+  hidden: Permission[];
 }
 
 export class AuthError extends Error {
@@ -24,7 +26,7 @@ export const AUTHORIZED_PARTIES = [
   'http://localhost:8080', // vite dev
 ];
 
-type UserMeta = { role?: string; brokerName?: string };
+type UserMeta = { role?: string; brokerName?: string; hidden?: unknown };
 
 /**
  * Signed-in Clerk user for this request. The browser sends the session token as `X-Clerk-Session`
@@ -57,12 +59,13 @@ export async function requireUser(req: VercelRequest): Promise<AuthUser> {
     role,
     brokerName: meta.brokerName,
     canSeeAll: can(role, 'loads.all'),
+    hidden: cleanHidden(meta.hidden),
   };
 }
 
-/** Checks the shared permission list (src/auth/permissions.ts). */
+/** Checks the shared permission list (src/auth/permissions.ts) and the user's hidden sections. */
 export function requirePermission(user: AuthUser, permission: Permission) {
-  if (!can(user.role, permission)) {
+  if (!canAccess(user, permission)) {
     throw new AuthError(403, 'You do not have access to this');
   }
 }

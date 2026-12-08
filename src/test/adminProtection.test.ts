@@ -9,7 +9,7 @@ const targetRoles: Record<string, string | undefined> = { user_admin: 'admin', u
 
 const clerk = {
   users: {
-    getUser: vi.fn(async (id: string) => ({ id, publicMetadata: { role: targetRoles[id] } })),
+    getUser: vi.fn(async (id: string) => ({ id, publicMetadata: { role: targetRoles[id] }, primaryEmailAddress: { emailAddress: id === 'user_outside' ? 'adrian@gmail.com' : `${id}@curvlogistics.com` }, emailAddresses: [] })),
     getUserList: vi.fn(),
     updateUserMetadata: vi.fn(),
     deleteUser: vi.fn(),
@@ -40,7 +40,7 @@ function call(method: string, { body, query = {} }: { body?: unknown; query?: Re
   return Promise.resolve(handler(req, res as unknown as VercelResponse)).then(() => res);
 }
 
-const invite = (role: string) => ({ name: 'Jane Doe', email: 'jane@example.com', role, brokerName: role === 'user' ? 'Jane Doe' : null });
+const invite = (role: string, email = 'jane@curvlogistics.com') => ({ name: 'Jane Doe', email, role, brokerName: role === 'user' ? 'Jane Doe' : null });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -100,6 +100,12 @@ describe('Admin', () => {
     expect((await call('POST', { body: { userId: 'user_broker', role: 'admin' } })).statusCode).toBe(200);
     expect((await call('POST', { body: { userId: 'user_admin', role: 'management' } })).statusCode).toBe(200);
     expect((await call('DELETE', { query: { userId: 'user_admin' } })).statusCode).toBe(200);
+  });
+
+  it('Admin is internal only: no Admin for an outside email', async () => {
+    expect((await call('PUT', { body: invite('admin', 'adrian@gmail.com') })).statusCode).toBe(403);
+    expect((await call('POST', { body: { userId: 'user_outside', role: 'admin' } })).statusCode).toBe(403);
+    expect((await call('PUT', { body: invite('user', 'adrian@gmail.com') })).statusCode).toBe(201);
   });
 
   it("can't change their own role", async () => {

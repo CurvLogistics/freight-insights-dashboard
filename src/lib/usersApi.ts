@@ -1,5 +1,5 @@
 import { authHeader, type GetSessionToken } from '@/lib/loadsRepository';
-import type { Role } from '@/auth/permissions';
+import type { Permission, Role } from '@/auth/permissions';
 
 /** 'none' = signed up but not given access yet. */
 export type AssignableRole = 'none' | Role;
@@ -12,6 +12,8 @@ export interface DashboardUser {
   lastSignInAt: number | null;
   role: AssignableRole;
   brokerName: string | null;
+  /** Sections an admin switched off for this user. */
+  hidden: Permission[];
   isMe: boolean;
 }
 
@@ -71,17 +73,21 @@ export async function revokeInvite(getToken: GetSessionToken, invitationId: stri
   if (!res.ok) throw await errorFrom(res);
 }
 
-/** Admin only: sets a user's role; brokerName is required for 'user' (broker) and ignored otherwise. */
+/**
+ * Admin only: sets a user's role; brokerName is required for 'user' (broker) and ignored otherwise.
+ * `hidden` (optional) replaces the sections switched off for this user.
+ */
 export async function setUserRole(
   getToken: GetSessionToken,
   userId: string,
   role: AssignableRole,
   brokerName: string | null,
+  hidden?: Permission[],
 ): Promise<void> {
   const res = await fetch('/api/users', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(await authHeader(getToken)) },
-    body: JSON.stringify({ userId, role, brokerName }),
+    body: JSON.stringify({ userId, role, brokerName, ...(hidden && { hidden }) }),
   });
   if (!res.ok) throw await errorFrom(res);
 }

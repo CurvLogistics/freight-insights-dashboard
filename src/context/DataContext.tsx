@@ -11,7 +11,6 @@ import {
   getPresetRange, selectLoads, teamOf, ownerOf, dedupeLoads,
 } from '@/lib/filters';
 import { splitHistory } from '@/lib/history';
-import { PAGE_IDS } from '@/auth/permissions';
 
 export type { ComparisonMode, TimeframePreset, ViewMode, Filters };
 export type DataSource = 'turvo' | 'csv' | 'none';
@@ -107,15 +106,6 @@ const readSavedOwners = (): string[] => {
   }
 };
 
-/** ?view=<page> in the URL opens that page directly. */
-const initialView = (): ViewType => {
-  try {
-    const v = new URLSearchParams(window.location.search).get('view');
-    if (v && (PAGE_IDS as string[]).includes(v)) return v as ViewType;
-  } catch { /* no window */ }
-  return 'dashboard';
-};
-
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { getToken } = useAuth();
     // Everything the server sends: API loads + imported CSV history. Split right below.
@@ -129,7 +119,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [asOf, setAsOf] = useState<string | null>(null);
   const [snapshotAt, setSnapshotAt] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
-  const [currentView, setCurrentView] = useState<ViewType>(initialView);
+  const [currentView, setCurrentView] = useState<ViewType>('dashboard');
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('prior');
   const [timeframePreset, setTimeframePresetState] = useState<TimeframePreset>(DEFAULT_PRESET);
   const [viewMode, setViewMode] = useState<ViewMode>('booked');

@@ -1,7 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClerkClient } from '@clerk/backend';
 import { requireUser, requirePermission, AuthError, AUTHORIZED_PARTIES, type Role } from './_lib/auth.js';
-import { canGrant } from '../src/auth/permissions.js';
+import { INTERNAL_ONLY_ROLES, canGrant, cleanHidden, isInternalEmail } from '../src/auth/permissions.js';
+
+/** Company email domains; only these may hold an internal-only role (Admin). */
+const INTERNAL_DOMAINS = (process.env.INTERNAL_EMAIL_DOMAINS ?? 'curvlogistics.com').split(',').map(d => d.trim()).filter(Boolean);
+const internalOnlyError = (role: string, email: string) =>
+  INTERNAL_ONLY_ROLES.includes(role as Role) && !isInternalEmail(email, INTERNAL_DOMAINS)
+    ? `Admin is internal only: ${email || 'this user'} is not a ${INTERNAL_DOMAINS.join(' / ')} email`
+    : null;
 
 /** 'none' = signed up but not given access yet (no role and no broker, so they see no loads). */
 type AssignableRole = Role | 'none';
@@ -10,7 +17,7 @@ const ROLES: AssignableRole[] = ['none', 'user', 'management', 'admin'];
 const INVITE_ROLES: Role[] = ['user', 'management', 'admin'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type InviteMeta = { role?: Role; brokerName?: string | null; invitedName?: string };
+type InviteMeta = { role?: Role; brokerName?: string | null; invitedName?: string; hidden?: unknown };
 
 /** The dashboard the admin is on, so the invite link brings people back there (never an unknown site). */
 function appUrl(req: VercelRequest): string {
@@ -49,6 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             lastSignInAt: u.lastSignInAt,
             role: meta.role ?? 'none',
             brokerName: meta.brokerName ?? null,
+            hidden: cleanHidden(meta.hidden),
             isMe: u.id === me.userId,
           };
         }),
@@ -67,7 +75,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'POST') {
-      const { userId, role, brokerName } = (req.body ?? {}) as { userId?: string; role?: AssignableRole; brokerName?: string | null };
+      const { userId, role, brokerName, hidden } = (req.body ?? {}) as { userId?: string; role?: AssignableRole; brokerName?: string | null; hidden?: unknown };
       if (!userId || !role || !ROLES.includes(role)) {
         return res.status(400).json({ error: 'userId and a valid role are required' });
       }
@@ -75,6 +83,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!canGrant(me, role)) return res.status(403).json({ error: 'Only an Admin can give the Admin role' });
       if (me.role !== 'admin' && await isAdminUser(userId)) {
         return res.status(403).json({ error: "Only an Admin can change another Admin's role" });
+      }
+      if (INTERNAL_ONLY_ROLES.includes(role as Role)) {
+        const target = await clerk.users.getUser(userId);
+        const internalErr = internalOnlyError(role, target.primaryEmailAddress?.emailAddress ?? target.emailAddresses[0]?.emailAddress ?? '');
+        if (internalErr) return res.status(403).json({ error: internalErr });
       }
       const broker = brokerName?.trim() || null;
       if (role === 'user' && !broker) {
@@ -85,6 +98,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         publicMetadata: {
           role: role === 'none' ? null : role,
           brokerName: role === 'user' ? broker : null,
+          // Admin can't be restricted, so their list is cleared
+          ...(hidden !== undefined && { hidden: role === 'admin' ? null : cleanHidden(hidden) }),
         },
       });
       return res.status(200).json({ ok: true });
@@ -102,6 +117,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (body.role === 'user' && !broker) return res.status(400).json({ error: 'Pick a broker for this user' });
       if (!canGrant(me, body.role)) return res.status(403).json({ error: 'Only an Admin can give the Admin role' });
+      const internalErr = internalOnlyError(body.role, email);
+      if (internalErr) return res.status(403).json({ error: internalErr });
 
       const existing = await clerk.users.getUserList({ emailAddress: [email], limit: 1 });
       if (existing.totalCount > 0) return res.status(409).json({ error: 'This email already has an account' });

@@ -1,6 +1,6 @@
 import { useData } from '@/context/DataContext';
 import { ViewType } from '@/types/loads';
-import { LayoutDashboard, Truck, MapPin, Users, AlertTriangle, Upload, Search, UserCheck, Building2, Lightbulb, Settings, X, Wallet, CalendarCheck } from 'lucide-react';
+import { LayoutDashboard, Truck, MapPin, Users, AlertTriangle, Upload, Search, UserCheck, Building2, Lightbulb, Settings, X, Wallet } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useMemo, useRef } from 'react';
@@ -25,7 +25,6 @@ const navItems: { id: ViewType; label: string; icon: React.ElementType }[] = [
   { id: 'carrier-scorecard', label: 'Carrier Scorecard', icon: UserCheck },
   { id: 'cash-flow', label: 'Cash Flow', icon: Wallet },
   { id: 'exceptions', label: 'Exception Center', icon: AlertTriangle },
-  { id: 'scorecard', label: 'Weekly Scorecard', icon: CalendarCheck },
   { id: 'insights', label: 'Insights', icon: Lightbulb },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -34,7 +33,7 @@ const navItems: { id: ViewType; label: string; icon: React.ElementType }[] = [
 const SHOW_CSV_IMPORT = false;
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { can } = useRole();
+  const { can, canSeeAll } = useRole();
   const pendingUsers = usePendingUsers();
   
   const {
@@ -235,19 +234,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </SelectContent>
             </Select>
 
-            {/* Account owners: none selected = whole team; several = combined totals */}
-            <PeopleFilter
-              people={owners}
-              selected={filters.owners}
-              onChange={owners => setFilters(f => ({ ...f, owners }))}
-            />
+            {/* People and Team filters: only for roles that see everyone's loads (a Broker only has their own) */}
+            {canSeeAll && (
+              <>
+                {/* Account owners: none selected = whole team; several = combined totals */}
+                <PeopleFilter
+                  people={owners}
+                  selected={filters.owners}
+                  onChange={owners => setFilters(f => ({ ...f, owners }))}
+                />
 
-            {/* Teams: include / exclude */}
-            <TeamFilter
-              teams={teams}
-              excluded={filters.excludedTeams}
-              onChange={excludedTeams => setFilters(f => ({ ...f, excludedTeams }))}
-            />
+                {/* Teams: include / exclude */}
+                <TeamFilter
+                  teams={teams}
+                  excluded={filters.excludedTeams}
+                  onChange={excludedTeams => setFilters(f => ({ ...f, excludedTeams }))}
+                />
+              </>
+            )}
 
             {/* Equipment */}
             <Select value={filters.equipmentType} onValueChange={v => setFilters(f => ({ ...f, equipmentType: v }))}>

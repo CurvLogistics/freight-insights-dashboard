@@ -32,8 +32,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const data = await r.json();
     // Only loads this user may see leave the server; the dashboard computes every KPI from these.
     // Merge duplicate agent names first (Junior → Ernie Villagrana) so permissions see one person.
-    // Only loads this user may see leave the server; the dashboard computes every KPI from these.
-    return res.status(200).json({ ...data, loads: filterLoadsForUser(mergeBrokerAliases(data.loads ?? []), user) });
+    const loads = filterLoadsForUser(mergeBrokerAliases(data.loads ?? []), user);
+    // Admin / management get the sync server's response as is. A Broker gets only their loads and
+    // the sync time: nothing else (company totals, counts or anything added later) is passed through.
+    if (user.canSeeAll) return res.status(200).json({ ...data, loads });
+    return res.status(200).json({ loads, lastSyncedAt: data.lastSyncedAt ?? null, snapshotAt: data.snapshotAt ?? null });
   } catch (err) {
     if (err instanceof AuthError) return res.status(err.status).json({ error: err.message });
     return res.status(502).json({ error: `Could not reach Railway: ${err instanceof Error ? err.message : String(err)}` });

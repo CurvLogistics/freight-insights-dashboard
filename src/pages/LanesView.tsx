@@ -2,6 +2,8 @@ import { useState, useMemo } from 'react';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TopLanesCard from '@/components/TopLanesCard';
+import CompanyLaneRatesCard from '@/components/CompanyLaneRatesCard';
+import { useRole } from '@/auth/useRole';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -312,6 +314,7 @@ type ShipmentSortKey = 'date' | 'revenue' | 'cost' | 'margin';
 
 export default function LanesView() {
   const { loads, prevLoads, compWindow, periodLoads, filters, viewMode } = useData();
+  const { can } = useRole();
   const [level, setLevel] = useState<LaneLevel>('city');
   const [datRates, setDatRates] = useState<Record<string, number>>({});
   const setDatRate = (lane: string, value: string) => {
@@ -1045,6 +1048,9 @@ export default function LanesView() {
 
       {/* Top lanes by volume for the selected person / group */}
       <TopLanesCard />
+
+      {/* What the company pays carriers per lane, anonymized on the server */}
+      {can('lanes.market') && <CompanyLaneRatesCard />}
 
       {/* 1. Lane Lookup */}
 

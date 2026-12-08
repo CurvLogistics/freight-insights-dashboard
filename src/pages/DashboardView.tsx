@@ -13,7 +13,7 @@ import BusinessIntelligence from '@/components/BusinessIntelligence';
 import SeasonalComparison from '@/components/SeasonalComparison';
 import CompanyHealth from '@/components/CompanyHealth';
 import { ESTIMATED_PERSON_NOTE, countEstimated } from '@/lib/history';
-import { finRev, finCost, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
+import { finRev, finCost, isRatePending, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
 import LoadListDrawer, { type ExtraColumn } from '@/components/LoadListDrawer';
 import MarginLosses from '@/components/MarginLosses';
 import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
@@ -180,6 +180,11 @@ export default function DashboardView() {
     const b = selectLoads(periodLoads, filters, laneRanges.b, viewMode);
     return buildComparisonRows(l => l.lane, l => l.lane, a, b);
   }, [periodLoads, filters, laneRanges, viewMode, laneRangeError, buildComparisonRows]);
+  // Loads in either Lane Comparison range with carrier cost but no customer rate yet (left out of profit/margin).
+  const laneRatePending = useMemo(() => {
+    if (laneRangeError) return [];
+    return [laneRanges.a, laneRanges.b].flatMap(r => selectLoads(periodLoads, filters, r, viewMode)).filter(isRatePending);
+  }, [periodLoads, filters, laneRanges, viewMode, laneRangeError]);
   const laneDrawerData = useMemo(() => {
     if (!laneDrawer) return null;
     const { lane, source } = laneDrawer;
@@ -320,8 +325,8 @@ export default function DashboardView() {
         </div>
       )}
       {!compWindow.covered && !compWindow.partial && compWindow.reason && (
-        <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
-          <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-warning" />
+        <div className="flex items-start gap-2 text-xs font-medium text-destructive bg-destructive/5 border border-destructive/40 rounded-md px-3 py-2">
+          <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-destructive" />
           <span>
             No {compLabel} comparison: {compWindow.reason}
             {compWindow.coveredPart && (
@@ -499,6 +504,16 @@ export default function DashboardView() {
         {!laneRangeError && datasetStart && laneRanges.b.start < datasetStart && (
           <p className="text-xs text-warning">Synced data starts {formatUSDate(datasetStart)}, so the comparison period is incomplete. Import older loads in Settings to fill it.</p>
         )}
+        {laneRatePending.length > 0 && (
+          <div className="flex items-start gap-2 text-xs text-warning bg-warning/10 border border-warning/40 rounded-md px-3 py-2">
+            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>
+              <span className="font-medium">Rate still missing on {laneRatePending.length.toLocaleString('en-US')} load{laneRatePending.length === 1 ? '' : 's'}</span>
+              {' '}({[...new Set(laneRatePending.map(l => l.customerName || 'Unknown customer'))].slice(0, 5).join(', ')}): carrier cost is in, customer rate isn’t yet.
+              {' '}Left out of lane profit and margin until priced, so they don’t show as losing money.
+            </span>
+          </div>
+        )}
         <ComparisonRankTable
           title={`${formatUSDate(laneRanges.a.start)} – ${formatUSDate(laneRanges.a.end)} vs ${formatUSDate(laneRanges.b.start)} – ${formatUSDate(laneRanges.b.end)}`}
           data={compLanes} onRowClick={handleLaneClick('compare')} selectedRow={dashFilter?.type === 'lane' ? dashFilter.value : null}
@@ -602,7 +617,7 @@ function KPICard({ title, value, icon: Icon, color, comparison, isMargin, isCoun
         </p>
       );
     }
-    if (cmp.previous === 0 && cmp.current > 0) return <p className="text-xs font-medium mt-1 text-muted-foreground">{emptyText}</p>;
+    if (cmp.previous === 0 && cmp.current > 0) return <p className="text-xs font-medium mt-1 text-destructive">{emptyText}</p>;
     return null;
   };
   const changeEl = changeLine(comparison, compLabel, compTitle, 'No prior period data');

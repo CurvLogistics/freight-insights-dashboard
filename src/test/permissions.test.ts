@@ -13,8 +13,8 @@ describe('Roles & permissions', () => {
     expect(ALL.filter(p => can('management', p)).sort()).toEqual(['askClaude', 'loads.all', ...PAGES].sort());
   });
 
-  it('keeps Broker as before: every page, only their own loads, nothing else', () => {
-    expect(ALL.filter(p => can('user', p)).sort()).toEqual([...PAGES].sort());
+  it('Broker: every page except Settings, Ask Claude and company lane rates; only their own loads', () => {
+    expect(ALL.filter(p => can('user', p)).sort()).toEqual(['askClaude', 'lanes.market', ...PAGES.filter(p => p !== 'page.settings')].sort());
   });
 
   it('treats unknown or missing roles as Broker, and no role as nothing', () => {

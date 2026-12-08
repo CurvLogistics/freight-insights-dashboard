@@ -10,7 +10,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Loader2, RefreshCw, Trash2, Users, X } from 'lucide-react';
+import { Loader2, RefreshCw, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useData } from '@/context/DataContext';
 import {
   listUsersAndInvites, setUserRole, removeUser, revokeInvite,
@@ -18,7 +20,7 @@ import {
 } from '@/lib/usersApi';
 import CreateUserDialog from '@/components/CreateUserDialog';
 import { useRole } from '@/auth/useRole';
-import { ROLE_LABELS as SHARED_ROLE_LABELS, canGrant } from '@/auth/permissions';
+import { ROLE_LABELS as SHARED_ROLE_LABELS, HIDEABLE_PERMISSIONS, PERMISSIONS, can, canGrant, type Permission } from '@/auth/permissions';
 import { PENDING_USERS_KEY } from '@/hooks/usePendingUsers';
 
 const ROLE_LABELS: Record<AssignableRole, string> = { none: 'No access', ...SHARED_ROLE_LABELS };
@@ -191,6 +193,9 @@ function UserRow({ user, brokers, onSaved }: { user: DashboardUser; brokers: str
         )}
       </TableCell>
       <TableCell className="text-right whitespace-nowrap space-x-1">
+        {!locked && !dirty && (user.role === 'user' || user.role === 'management') && (
+          <SectionsButton user={user} onSaved={onSaved} />
+        )}
         {dirty && (
           <Button size="sm" className="h-8" onClick={() => void save()} disabled={!canSave || saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
@@ -222,6 +227,64 @@ function UserRow({ user, brokers, onSaved }: { user: DashboardUser; brokers: str
         )}
       </TableCell>
     </TableRow>
+  );
+}
+
+/** Switch pages / features off for one user. Saved in Clerk; the dashboard and the API both check it. */
+function SectionsButton({ user, onSaved }: { user: DashboardUser; onSaved: () => Promise<void> }) {
+  const { getToken } = useAuth();
+  const role = user.role === 'none' ? null : user.role;
+  const options = HIDEABLE_PERMISSIONS.filter(p => can(role, p));
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState<Permission[]>(user.hidden ?? []);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const count = (user.hidden ?? []).filter(p => options.includes(p)).length;
+
+  const toggle = (p: Permission, shown: boolean) =>
+    setHidden(h => (shown ? h.filter(x => x !== p) : [...h, p]));
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await setUserRole(getToken, user.id, user.role, user.brokerName, hidden);
+      await onSaved();
+      setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) { setHidden(user.hidden ?? []); setError(null); } }}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost" className="h-8 gap-1 text-xs" title="Choose which sections this user sees">
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          Sections{count > 0 && <span className="text-muted-foreground">({count} hidden)</span>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 space-y-3">
+        <div>
+          <p className="text-sm font-medium">Sections for {user.name || user.email}</p>
+          <p className="text-xs text-muted-foreground">Unticked sections are hidden for this user only, on screen and on the server.</p>
+        </div>
+        <div className="space-y-1.5 max-h-72 overflow-auto">
+          {options.map(p => (
+            <label key={p} className="flex items-center gap-2 text-xs cursor-pointer">
+              <Checkbox checked={!hidden.includes(p)} onCheckedChange={v => toggle(p, v === true)} />
+              {PERMISSIONS[p]}
+            </label>
+          ))}
+        </div>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <Button size="sm" className="w-full" onClick={() => void save()} disabled={saving}>
+          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save sections'}
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -104,7 +104,13 @@ type FinFields = Pick<Load, 'revenue' | 'carrierCost'> & Partial<Pick<Load, 'car
  */
 export const isUncovered = (l: FinFields): boolean =>
   !(l.carrierName || '').trim() && !l.carrierCost;
-export const hasFinancials = (l: FinFields): boolean => l.revenue != null && l.carrierCost != null && !isUncovered(l);
+/**
+ * Carrier is paid but the customer rate isn't in yet: Turvo shows the bill as $0 (some customers,
+ * e.g. Katzman and Mr. Greens, are priced in the afternoon). Treat the revenue as pending,
+ * so the load doesn't show as losing money: it stays out of profit and margin until priced.
+ */
+export const isRatePending = (l: FinFields): boolean => l.revenue === 0 && (l.carrierCost ?? 0) > 0;
+export const hasFinancials = (l: FinFields): boolean => l.revenue != null && l.carrierCost != null && !isUncovered(l) && !isRatePending(l);
 export const finRev = (l: FinFields): number => (hasFinancials(l) ? l.revenue! : 0);
 export const finCost = (l: FinFields): number => (hasFinancials(l) ? l.carrierCost! : 0);
 

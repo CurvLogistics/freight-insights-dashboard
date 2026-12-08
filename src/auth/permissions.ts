@@ -18,7 +18,6 @@ export const PAGES = {
   'carrier-scorecard': 'Carrier Scorecard',
   'cash-flow': 'Cash Flow',
   exceptions: 'Exception Center',
-  scorecard: 'Weekly Scorecard',
   insights: 'Insights',
   settings: 'Settings',
 } as const;
@@ -29,6 +28,7 @@ export const PAGE_IDS = Object.keys(PAGES) as PageId[];
 export const FEATURE_PERMISSIONS = {
   'loads.all': 'See all loads (otherwise only loads where they are the broker)',
   askClaude: 'Ask Claude',
+  'lanes.market': 'Company lane rates (anonymized carrier cost per lane)',
   'sync.run': 'Run Turvo sync',
   'data.import': 'Import historical CSV',
   'users.manage': 'Manage users & roles',
@@ -46,7 +46,7 @@ const ALL_PAGES = PAGE_IDS.map(id => `page.${id}` as const);
 /** Admin always has everything. Management and Broker match the behaviour before this list existed. */
 export const ROLE_PERMISSIONS: Record<Exclude<Role, 'admin'>, Permission[]> = {
   management: ['loads.all', 'askClaude', ...ALL_PAGES],
-  user: [...ALL_PAGES],
+  user: ['lanes.market', 'askClaude', ...ALL_PAGES.filter(p => p !== 'page.settings')],
 };
 
 /** Clerk metadata can hold anything; unknown or missing roles are treated as Broker. */
@@ -58,6 +58,33 @@ export function can(role: Role | null | undefined, permission: Permission): bool
   if (!role) return false;
   if (role === 'admin') return true;
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
+
+/** Roles only a company (internal) email may hold. Checked on the server when a role is given or invited. */
+export const INTERNAL_ONLY_ROLES: readonly Role[] = ['admin'];
+
+export function isInternalEmail(email: string | null | undefined, domains: readonly string[]): boolean {
+  const domain = (email ?? '').trim().toLowerCase().split('@')[1];
+  return !!domain && domains.some(d => d.trim().toLowerCase() === domain);
+}
+
+/** What an admin can switch off per user (Settings → Users & roles → Sections). Never data access. */
+export const HIDEABLE_PERMISSIONS: Permission[] = [...ALL_PAGES, 'askClaude', 'lanes.market'];
+
+/** A role plus the sections hidden for this one user (Clerk public metadata `hidden`). */
+export interface Access { role: Role | null | undefined; hidden?: readonly Permission[] | null }
+
+/** Clerk metadata can hold anything: keep only known, hideable permissions, once each. */
+export function cleanHidden(hidden: unknown): Permission[] {
+  if (!Array.isArray(hidden)) return [];
+  return [...new Set(hidden.filter((p): p is Permission => HIDEABLE_PERMISSIONS.includes(p as Permission)))];
+}
+
+/** Role permission, minus anything hidden for this user. Admin can't be restricted. */
+export function canAccess(access: Access, permission: Permission): boolean {
+  if (!can(access.role, permission)) return false;
+  if (access.role === 'admin') return true;
+  return !cleanHidden(access.hidden).includes(permission);
 }
 
 /** Only an Admin can hand out the Admin role (anyone with users.manage can give the others). */

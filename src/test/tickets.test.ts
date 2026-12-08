@@ -583,3 +583,13 @@ describe('Multi-select people filter', () => {
     expect(raw.filter(l => matchesFilters(l, f(['Unassigned']))).map(l => l.loadId)).toEqual(['d']);
   });
 });
+
+describe('rate pending ($0 customer bill, carrier cost in)', () => {
+  const base = { loadId: 'R1', revenue: 0, carrierCost: 900, carrierName: 'ACME' } as unknown as Load;
+  it('is not counted as a loss', () => {
+    expect(computeLoad(base).grossProfit).toBeUndefined();
+    const a = aggregate([base, { ...base, loadId: 'R2', revenue: 1000 }]);
+    expect(a.finLoads).toBe(1);
+    expect(a.profit).toBe(100);
+  });
+});
