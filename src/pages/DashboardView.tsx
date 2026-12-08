@@ -11,6 +11,7 @@ import InteractiveRankTable, { DEFAULT_QUICK_SORTS } from '@/components/Interact
 import ComparisonRankTable, { ComparisonRow } from '@/components/ComparisonRankTable';
 import BusinessIntelligence from '@/components/BusinessIntelligence';
 import SeasonalComparison from '@/components/SeasonalComparison';
+import CompanyHealth from '@/components/CompanyHealth';
 import { ESTIMATED_PERSON_NOTE, countEstimated } from '@/lib/history';
 import { finRev, finCost, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
 import LoadListDrawer from '@/components/LoadListDrawer';
@@ -31,12 +32,16 @@ const fmtCompact = (n: number) => {
 };
 /** KPI card value: $1M+ as $5.31M so it fits the card; the exact amount shows on hover. */
 const fmtKpi = (n: number) => (Math.abs(n) >= 1_000_000 ? `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1_000_000).toFixed(2)}M` : fmt(n));
+const rangeLabel = (r: { start: string; end: string }) => `${formatUSDate(r.start)} – ${formatUSDate(r.end)}`;
 
 const SHOW_BROKER_COMPARISON = false;
 
 export default function DashboardView() {
   const { loads, prevLoads, compWindow, kpiPrev, rawLoads, periodLoads, comparisonMode, viewMode, filters, setFilters, setTimeframePreset } = useData();
   const [dashFilter, setDashFilter] = useState<Focus>(null);
+  // Lane click → list of that lane's loads (RPT: drill into a lane). 'period' = the page's date
+  // range (Lanes table); 'compare' = Lane Comparison's own two date ranges.
+  const [laneDrawer, setLaneDrawer] = useState<{ lane: string; source: 'period' | 'compare' } | null>(null);
 
   // A row click (customer / broker / lane) filters EVERY section on this page, including
   // Business Intelligence below — before, only the KPIs and charts followed it.
@@ -160,6 +165,20 @@ export default function DashboardView() {
     const b = selectLoads(periodLoads, filters, laneRanges.b, viewMode);
     return buildComparisonRows(l => l.lane, l => l.lane, a, b);
   }, [periodLoads, filters, laneRanges, viewMode, laneRangeError, buildComparisonRows]);
+  const laneDrawerData = useMemo(() => {
+    if (!laneDrawer) return null;
+    const { lane, source } = laneDrawer;
+    if (source === 'period') {
+      const ls = loads.filter(l => l.lane === lane);
+      return { loads: ls, description: `${ls.length} loads, ${rangeLabel(filters.dateRange)}, current filters.` };
+    }
+    const a = selectLoads(periodLoads, filters, laneRanges.a, viewMode).filter(l => l.lane === lane);
+    const b = selectLoads(periodLoads, filters, laneRanges.b, viewMode).filter(l => l.lane === lane);
+    return {
+      loads: [...a, ...b],
+      description: `${a.length} loads ${rangeLabel(laneRanges.a)} (this period) and ${b.length} loads ${rangeLabel(laneRanges.b)} (compared to).`,
+    };
+  }, [laneDrawer, loads, periodLoads, filters, laneRanges, viewMode]);
 
   // Revenue trend
   const trendData = [...groupBy(filteredLoads.filter(l => shipDate(l)), l => shipDate(l)).entries()]
@@ -185,32 +204,40 @@ export default function DashboardView() {
    // Brokers: the broker on the load (ownerOf), loads with none go to "Unassigned" so the
   // table can always add up to the total. Same rule as the owner filter and Productivity.
   const minLoads = minRankLoads(filters.dateRange);
-  const rankGroups = (groups: Map<string, typeof loads>) => {
+  const periodText = rangeLabel(filters.dateRange);
+  const rankGroups = (groups: Map<string, typeof loads>, what: string) => {
     const all = [...groups.entries()]
       .map(([name, ls]) => { const a = aggregate(ls); return { name, loads: a.loads, revenue: a.finRevenue, cost: a.cost, profit: a.profit, margin: a.margin, hasAnyCost: a.finLoads > 0 }; });
     const rows = all.filter(r => r.loads >= minLoads && r.revenue > 0 && r.hasAnyCost);
     // Distinct loads: a split-billed load sits under each of its customers but is one load.
     const shownIds = new Set(rows.flatMap(r => (groups.get(r.name) ?? []).map(l => l.loadId)));
     const shownLoads = shownIds.size;
+    const hiddenGroups = all.length - rows.length;
     const note = shownLoads === loads.length
-      ? `All ${loads.length} loads included.`
-      : `${shownLoads} of ${loads.length} loads included — ${all.length - rows.length} with fewer than ${minLoads} loads or no carrier cost are hidden.`;
+      ? `All ${loads.length} loads from ${periodText} included.`
+      : `Showing ${shownLoads} of ${loads.length} loads from ${periodText}. ${loads.length - shownLoads} loads are hidden: they belong to ${hiddenGroups} ${what} with fewer than ${minLoads} loads or no carrier cost. Totals at the top include them.`;
     return { rows, note };
   };
 
     // % of Profit is each row's share of the profit of ALL loads in the current filters.
   const allProfit = aggregate(loads).profit;
-  const rankBy = (keyFn: (l: typeof loads[0]) => string) => rankGroups(groupBy(loads, keyFn));
+  const rankBy = (keyFn: (l: typeof loads[0]) => string, what: string) => rankGroups(groupBy(loads, keyFn), what);
   // Split-billed loads count toward every customer on them, each with its own billed amount.
-  const qualifiedCust = rankGroups(splitByCustomer(loads));
-  const qualifiedBrokers = rankBy(ownerOf);
-  const qualifiedLanes = rankBy(l => l.lane);
+  const qualifiedCust = rankGroups(splitByCustomer(loads), 'customers');
+  const qualifiedBrokers = rankBy(ownerOf, 'brokers');
+  const qualifiedLanes = rankBy(l => l.lane, 'lanes');
   const rankEmpty = (what: string) =>
     loads.length === 0 ? 'No loads in this period' : `No ${what} with ${minLoads}+ loads and carrier cost in this period`;
 
   const handleRowClick = useCallback((type: 'customer' | 'broker' | 'lane') => (name: string) => {
     setDashFilter(prev => prev?.type === type && prev.value === name ? null : { type, value: name });
   }, []);
+
+  const handleLaneClick = useCallback((source: 'period' | 'compare') => (name: string) => {
+    const deselect = dashFilter?.type === 'lane' && dashFilter.value === name;
+    setDashFilter(deselect ? null : { type: 'lane', value: name });
+    setLaneDrawer(deselect ? null : { lane: name, source });
+  }, [dashFilter]);
 
   // Data Quality follows the owner / team / equipment / search filters (RPT-07) but covers all dates.
   const scopedRaw = useMemo(() => rawLoads.filter(l => matchesFilters(l, filters)), [rawLoads, filters]);
@@ -243,20 +270,31 @@ export default function DashboardView() {
             />
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            {totalLoads} loads · {viewMode === 'locked' ? 'Locked only' : 'All booked'}
+            {totalLoads} loads · {rangeLabel(filters.dateRange)} · {viewMode === 'locked' ? 'Locked only' : 'All booked'}
             <InfoTip text={VIEW_MODE_HELP} className="ml-1 align-text-bottom" />
           </p>
         </div>
         {dashFilter && (
-          <button
-            onClick={() => setDashFilter(null)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-          >
-            Filtered by {dashFilter.type}: {dashFilter.value}
-            <X className="w-3 h-3" />
-          </button>
+          <div className="flex items-center gap-2">
+            {dashFilter.type === 'lane' && (
+              <button type="button" onClick={() => setLaneDrawer({ lane: dashFilter.value, source: 'period' })}
+                className="text-xs font-medium text-primary hover:underline">
+                View loads
+              </button>
+            )}
+            <button
+              onClick={() => setDashFilter(null)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+            >
+              Filtered by {dashFilter.type}: {dashFilter.value}
+              <X className="w-3 h-3" />
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Company health: vs last year first, then week over week and month over month */}
+      <CompanyHealth />
 
       {!compWindow.covered && compWindow.partial && (
         <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
@@ -291,6 +329,11 @@ export default function DashboardView() {
           </span>
         </div>
       )}
+
+      <h3 className="text-sm font-semibold pt-2">
+        Selected period: {rangeLabel(filters.dateRange)}
+        <span className="font-normal text-muted-foreground"> · vs {comparisonMode === 'yoy' ? 'same period last year' : `the ${daysInRange(filters.dateRange)} days before`}</span>
+      </h3>
 
       {/* KPI Cards: loads is the headline number (it's what the team cares about most) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -341,7 +384,7 @@ export default function DashboardView() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-warning" />
-                   Data Quality
+            Data Quality <span className="font-normal text-muted-foreground">· all dates</span>
             <InfoTip text="Canceled and draft loads are excluded. Click a number to see the loads and fix them in Turvo." />
           </CardTitle>
         </CardHeader>
@@ -369,7 +412,7 @@ export default function DashboardView() {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Revenue & Profit Trend</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Revenue & Profit Trend · {rangeLabel(filters.dateRange)}</CardTitle></CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
               <LineChart data={trendData}>
@@ -387,7 +430,7 @@ export default function DashboardView() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Revenue by Team</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Revenue by Team · {rangeLabel(filters.dateRange)}</CardTitle></CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
               <BarChart data={teamData}>
@@ -421,6 +464,7 @@ export default function DashboardView() {
             </SelectContent>
           </Select>
         </div>
+        <p className="text-xs text-muted-foreground">Uses its own two date ranges below, not the date range at the top.</p>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-medium w-16">This period</span>
           <DateInputUS value={laneRanges.a.start} onChange={iso => setLaneDate('a', 'start', iso)} className="w-36" />
@@ -441,21 +485,21 @@ export default function DashboardView() {
         )}
         <ComparisonRankTable
           title={`${formatUSDate(laneRanges.a.start)} – ${formatUSDate(laneRanges.a.end)} vs ${formatUSDate(laneRanges.b.start)} – ${formatUSDate(laneRanges.b.end)}`}
-          data={compLanes} onRowClick={handleRowClick('lane')} selectedRow={dashFilter?.type === 'lane' ? dashFilter.value : null}
+          data={compLanes} onRowClick={handleLaneClick('compare')} selectedRow={dashFilter?.type === 'lane' ? dashFilter.value : null}
           nameLabel="Lane" exportName="Lane Comparison" />
       </div>
 
       {/* One table per entity (RPT-12/13): Top-by-profit and Bottom-by-margin were the same rows
           sorted two ways, so each is now one scrolling table with quick sorts and a % of profit column. */}
-      <InteractiveRankTable title="Lanes" data={qualifiedLanes.rows} footnote={qualifiedLanes.note} emptyMessage={rankEmpty('lanes')}
+      <InteractiveRankTable title={`Lanes · ${periodText}`} data={qualifiedLanes.rows} footnote={qualifiedLanes.note} emptyMessage={rankEmpty('lanes')}
         defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
-        onRowClick={handleRowClick('lane')} selectedRow={dashFilter?.type === 'lane' ? dashFilter.value : null} />
+        onRowClick={handleLaneClick('period')} selectedRow={dashFilter?.type === 'lane' ? dashFilter.value : null} />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <InteractiveRankTable title="Brokers" data={qualifiedBrokers.rows} footnote={qualifiedBrokers.note} emptyMessage={rankEmpty('brokers')}
+        <InteractiveRankTable title={`Brokers · ${periodText}`} data={qualifiedBrokers.rows} footnote={qualifiedBrokers.note} emptyMessage={rankEmpty('brokers')}
           defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
           onRowClick={handleRowClick('broker')} selectedRow={dashFilter?.type === 'broker' ? dashFilter.value : null} />
-        <InteractiveRankTable title="Customers" data={qualifiedCust.rows} footnote={qualifiedCust.note} emptyMessage={rankEmpty('customers')}
+        <InteractiveRankTable title={`Customers · ${periodText}`} data={qualifiedCust.rows} footnote={qualifiedCust.note} emptyMessage={rankEmpty('customers')}
           defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
           onRowClick={handleRowClick('customer')} selectedRow={dashFilter?.type === 'customer' ? dashFilter.value : null} />
       </div>
@@ -467,6 +511,13 @@ export default function DashboardView() {
         description={dqIssue ? `${DATA_QUALITY_CHECKS[dqIssue].fix} Fixed loads drop off after the next Turvo sync.` : undefined}
         loads={dqLoads}
         highlightMissingFinancials
+      />
+      <LoadListDrawer
+        open={laneDrawer != null}
+        onOpenChange={o => { if (!o) setLaneDrawer(null); }}
+        title={laneDrawer?.lane ?? ''}
+        description={laneDrawerData?.description}
+        loads={laneDrawerData?.loads ?? []}
       />
 
       {/* Business Intelligence Layer */}

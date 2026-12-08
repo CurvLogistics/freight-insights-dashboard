@@ -181,7 +181,7 @@ function buildLaneAvgCosts(loads: ComputedLoad[]) {
 }
 
 export default function CarrierScorecardView() {
-  const { loads, kpiPrev, comparisonMode } = useData();
+  const { loads, kpiPrev, comparisonMode, filters } = useData();
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('loads');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -435,7 +435,7 @@ export default function CarrierScorecardView() {
           <DataTrustBadge level="partial" tooltip="OTP/OTD requires timestamp data. Cost vs Market compares against historical loads on similar lanes." />
         </div>
         <p className="text-muted-foreground text-sm mt-1">
-          {totals.carriers} carriers · {totals.loads.toLocaleString('en-US')} loads
+          {totals.carriers} carriers · {totals.loads.toLocaleString('en-US')} loads · {formatUSDate(filters.dateRange.start)} – {formatUSDate(filters.dateRange.end)}
           {regionFilter !== 'all' && <span className="ml-1 text-primary">· {regionFilter} region</span>}
         </p>
       </div>

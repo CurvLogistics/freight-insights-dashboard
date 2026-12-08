@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
+import { formatUSDate } from '@/lib/dates';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -77,7 +78,7 @@ function customerTotals(customers: CustomerRow[]) {
 }
 
 export default function CustomerScorecardView() {
-  const { loads, kpiPrev, comparisonMode } = useData();
+  const { loads, kpiPrev, comparisonMode, filters } = useData();
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('revenue');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -298,7 +299,7 @@ export default function CustomerScorecardView() {
           <DataTrustBadge level="partial" tooltip="Financials depend on complete revenue and cost data. Service metrics require timestamps." />
         </div>
         <p className="text-muted-foreground text-sm mt-1">
-          {totals.customers} customers · {distinctLoads.toLocaleString('en-US')} loads
+          {totals.customers} customers · {distinctLoads.toLocaleString('en-US')} loads · {formatUSDate(filters.dateRange.start)} – {formatUSDate(filters.dateRange.end)}
           {regionFilter !== 'all' && <span className="ml-1 text-primary">· {regionFilter} region</span>}
         </p>
       </div>
