@@ -285,7 +285,9 @@ export default function DashboardView() {
             />
           </div>
           <p className="text-muted-foreground text-sm mt-1">
-            {totalLoads} loads · {rangeLabel(filters.dateRange)} · {viewMode === 'locked' ? 'Locked only' : 'All booked'}
+            {totalLoads} loads · <span className="font-medium text-foreground">{rangeLabel(filters.dateRange)}</span>
+            {' · vs '}{comparisonMode === 'yoy' ? 'same period last year' : `the ${daysInRange(filters.dateRange)} days before and same period last year`}
+            {' · '}{viewMode === 'locked' ? 'Locked only' : 'All booked'}
             <InfoTip text={VIEW_MODE_HELP} className="ml-1 align-text-bottom" />
           </p>
         </div>
@@ -307,14 +309,6 @@ export default function DashboardView() {
           </div>
         )}
       </div>
-
-      <h3 className="text-sm font-semibold">
-        Selected period: {rangeLabel(filters.dateRange)}
-        <span className="font-normal text-muted-foreground">
-          {' · vs '}
-          {comparisonMode === 'yoy' ? 'same period last year' : `the ${daysInRange(filters.dateRange)} days before and same period last year`}
-        </span>
-      </h3>
 
       {!compWindow.covered && compWindow.partial && (
         <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
