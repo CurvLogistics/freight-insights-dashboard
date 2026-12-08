@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { HeartPulse, CalendarDays, CalendarRange, AlertCircle } from 'lucide-react';
+import { CalendarDays, CalendarRange } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useData } from '@/context/DataContext';
 import { aggregate, selectLoads, addDays, businessToday, daysInRange } from '@/lib/filters';
-import { getComparisonWindow, type DateRange } from '@/lib/comparison';
+import type { DateRange } from '@/lib/comparison';
 import { laneCompareRanges } from '@/lib/laneComparison';
 import { formatUSDate } from '@/lib/dates';
 
@@ -85,83 +85,31 @@ function PeriodCard({ icon: Icon, title, cur, prev, a, b }: {
 }
 
 /**
- * Top of the Executive Overview: company health vs last year for the selected dates, then
- * week over week and month over month (fixed periods, independent of the date range).
- * Follows people / team / equipment / Booked-Locked filters; not the row clicks below.
+ * Below the KPI cards: week over week (last full Mon–Sun week vs the week before) and
+ * month over month (last full month vs the month before). Fixed periods, independent of the
+ * date range. Follows people / team / equipment / Booked-Locked filters, not row clicks.
  */
 export default function CompanyHealth() {
   const { periodLoads, filters, viewMode } = useData();
 
-  const data = useMemo(() => {
-    const sum = (r: DateRange, scale = 1): Totals => {
+  const { week, month } = useMemo(() => {
+    const sum = (r: DateRange): Totals => {
       const a = aggregate(selectLoads(periodLoads, filters, r, viewMode));
-      return { loads: a.loads * scale, revenue: a.revenue * scale, profit: a.profit * scale, margin: a.margin };
+      return { loads: a.loads, revenue: a.revenue, profit: a.profit, margin: a.margin };
     };
-
-    // vs last year: selected range vs the same dates last year
-    const range = filters.dateRange;
-    const w = getComparisonWindow(range, 'yoy', periodLoads);
-    const yoyCur = sum(range);
-    let yoyPrev: Totals | null = null;
-    let yoyNote: string | null = null;
-    if (w.range && w.covered) yoyPrev = sum(w.range);
-    else if (w.range && w.partial) {
-      yoyPrev = sum(w.partial.range, w.partial.scale);
-      yoyNote = `Only ${w.partial.coveredDays} of ${w.partial.totalDays} days last year are in our data, so last year is scaled up (estimate). Margin is not scaled.`;
-    } else yoyNote = w.reason;
-
     const today = businessToday();
-    const week = laneCompareRanges('lastWeek', today);
-    const month = monthRanges(today);
+    const w = laneCompareRanges('lastWeek', today);
+    const m = monthRanges(today);
     return {
-      yoy: { cur: yoyCur, prev: yoyPrev, prevRange: w.range, note: yoyNote },
-      week: { ...week, cur: sum(week.a), prev: sum(week.b) },
-      month: { ...month, cur: sum(month.a), prev: sum(month.b) },
+      week: { ...w, cur: sum(w.a), prev: sum(w.b) },
+      month: { ...m, cur: sum(m.a), prev: sum(m.b) },
     };
   }, [periodLoads, filters, viewMode]);
 
-  const { yoy, week, month } = data;
-
   return (
-    <div className="space-y-4">
-      <Card className="border-primary/40 bg-primary/5">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
-            <HeartPulse className="w-4 h-4 text-primary" />
-            Company health vs last year
-          </CardTitle>
-          <p className="text-xs text-muted-foreground">
-            {dates(filters.dateRange)} ({daysInRange(filters.dateRange)} days)
-            {yoy.prevRange && <> vs {dates(yoy.prevRange)}</>} · selected date range, same filters
-          </p>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {METRICS.map(m => (
-              <div key={m.key}>
-                <div className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{m.label}</div>
-                <div className="text-3xl font-bold font-mono mt-1">{show(yoy.cur, m.key)}</div>
-                <div className="text-xs mt-1">
-                  <Delta cur={yoy.cur[m.key]} prev={yoy.prev ? yoy.prev[m.key] : null} kind={m.kind} />
-                </div>
-                {yoy.prev && (
-                  <div className="text-[11px] text-muted-foreground mt-0.5">Last year: {show(yoy.prev, m.key)}</div>
-                )}
-              </div>
-            ))}
-          </div>
-          {yoy.note && (
-            <p className="text-[11px] text-warning mt-3 flex items-start gap-1">
-              <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />{yoy.note}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <PeriodCard icon={CalendarDays} title="Week over week · last full week (Mon–Sun)" cur={week.cur} prev={week.prev} a={week.a} b={week.b} />
-        <PeriodCard icon={CalendarRange} title="Month over month · last full month" cur={month.cur} prev={month.prev} a={month.a} b={month.b} />
-      </div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <PeriodCard icon={CalendarDays} title="Week over week · last full week (Mon–Sun)" cur={week.cur} prev={week.prev} a={week.a} b={week.b} />
+      <PeriodCard icon={CalendarRange} title="Month over month · last full month" cur={month.cur} prev={month.prev} a={month.a} b={month.b} />
     </div>
   );
 }
