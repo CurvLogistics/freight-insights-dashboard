@@ -293,8 +293,10 @@ export default function DashboardView() {
         )}
       </div>
 
-      {/* Company health: vs last year first, then week over week and month over month */}
-      <CompanyHealth />
+      <h3 className="text-sm font-semibold">
+        Selected period: {rangeLabel(filters.dateRange)}
+        <span className="font-normal text-muted-foreground"> · vs {comparisonMode === 'yoy' ? 'same period last year' : `the ${daysInRange(filters.dateRange)} days before`}</span>
+      </h3>
 
       {!compWindow.covered && compWindow.partial && (
         <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">
@@ -330,41 +332,24 @@ export default function DashboardView() {
         </div>
       )}
 
-      <h3 className="text-sm font-semibold pt-2">
-        Selected period: {rangeLabel(filters.dateRange)}
-        <span className="font-normal text-muted-foreground"> · vs {comparisonMode === 'yoy' ? 'same period last year' : `the ${daysInRange(filters.dateRange)} days before`}</span>
-      </h3>
-
       {/* KPI Cards: loads is the headline number (it's what the team cares about most) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <KPICard headline title="Loads" value={totalLoads.toLocaleString('en-US')} icon={Package} color="primary"
           subtitle={`${formatUSDate(filters.dateRange.start)} – ${formatUSDate(filters.dateRange.end)} · ${daysInRange(filters.dateRange)} days`}
           tip={METRIC_INFO.filteredLoads.text} tipSource={METRIC_INFO.filteredLoads.source}
-          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: totalLoads, previous: yoyMetrics.loads } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title}
+          comparison={prevPeriodMetrics ? { current: totalLoads, previous: prevPeriodMetrics.loads } : undefined} isCount compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           footnote={`of ${dq.totalLoads.toLocaleString('en-US')} active loads on file (all dates)`}
           footnoteTip={`All active loads synced from Turvo, every date, for the current people / team / equipment filters — the date range doesn't apply. Canceled and draft loads are excluded (${rawLoads.length.toLocaleString('en-US')} synced in total). Same base as Data Quality.`} />
         <KPICard title="Total Revenue" value={fmtKpi(totalRevenue)} exact={fmt(totalRevenue)} icon={DollarSign} color="primary" note={revenueNote}
           tip={METRIC_INFO.totalRevenue.text} tipSource={METRIC_INFO.totalRevenue.source}
-          comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: totalRevenue, previous: yoyMetrics.revenue } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title} />
+          comparison={prevPeriodMetrics ? { current: totalRevenue, previous: prevPeriodMetrics.revenue } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} />
         <KPICard title="Gross Profit" value={fmtKpi(totalProfit)} exact={fmt(totalProfit)} icon={totalProfit >= 0 ? TrendingUp : TrendingDown} color="accent" note={profitNote}
-          comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: totalProfit, previous: yoyMetrics.profit } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title}
+          comparison={prevPeriodMetrics ? { current: totalProfit, previous: prevPeriodMetrics.profit } : undefined} compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           tip={METRIC_INFO.grossProfit.text} tipSource={METRIC_INFO.grossProfit.source} />
         <KPICard title="Margin %" value={pct(avgMargin)} icon={BarChart3} color="accent" note={profitNote}
-          comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title} yoy={yoyMetrics ? { current: avgMargin, previous: yoyMetrics.margin } : undefined} yoyLabel={yoyMetrics?.label} yoyTitle={yoyMetrics?.title}
+          comparison={prevPeriodMetrics ? { current: avgMargin, previous: prevPeriodMetrics.margin } : undefined} isMargin compLabel={prevPeriodMetrics?.modeLabel} compTitle={prevPeriodMetrics?.title}
           tip={METRIC_INFO.marginPct.text} tipSource={METRIC_INFO.marginPct.source} />
       </div>
-
-      {/* Same period last year for the selected dates, whatever the comparison toggle is */}
-      {comparisonMode !== 'yoy' && yoyWindow.range && (
-        <p className="text-[11px] text-muted-foreground -mt-2">
-          Same period last year: {formatUSDate(yoyWindow.range.start)} – {formatUSDate(yoyWindow.range.end)}
-          {yoyMetrics
-            ? (yoyWindow.covered ? '' : ' (only partly synced, so the cards show a scaled estimate)')
-            : yoyWindow.covered || yoyWindow.partial
-              ? ' — no loads on those dates for the current filters.'
-              : ` — not available: our data starts ${formatUSDate(yoyWindow.dataStart)}. Import older Turvo history in Settings to compare.`}
-        </p>
-      )}
 
       {/* One person / group vs a period that uses imported history: say the person split is estimated */}
       {filters.owners.length > 0 && kpiPrevLoads.length > 0 && countEstimated(kpiPrevLoads) > 0 && (
@@ -375,6 +360,9 @@ export default function DashboardView() {
           {ESTIMATED_PERSON_NOTE}
         </p>
       )}
+
+      {/* Company health: vs last year, then week over week and month over month */}
+      <CompanyHealth />
 
       {/* Seasonal: same month vs last year */}
       <SeasonalComparison />
