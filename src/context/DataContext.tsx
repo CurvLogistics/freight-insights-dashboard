@@ -93,6 +93,8 @@ const makeDefaultFilters = (): Filters => ({
   owners: [],
   equipmentType: 'all',
   search: '',
+  pickupRegion: 'all',
+  deliveryRegion: 'all',
 });
 
 /** The people / group picked in the toolbar, kept per browser so a refresh doesn't reset it. */
@@ -174,6 +176,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     filters.dateRange.start !== defaults.dateRange.start || filters.dateRange.end !== defaults.dateRange.end ||
     filters.excludedTeams.length > 0 || filters.owners.length > 0 || 
     filters.equipmentType !== 'all' || filters.search !== '' ||
+    (filters.pickupRegion ?? 'all') !== 'all' || (filters.deliveryRegion ?? 'all') !== 'all' ||
     timeframePreset !== DEFAULT_PRESET || comparisonMode !== 'prior' || viewMode !== 'booked';
 
   const active = useMemo(() => rawLoads.filter(isActiveLoad), [rawLoads]);

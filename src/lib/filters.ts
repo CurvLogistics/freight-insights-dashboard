@@ -2,6 +2,7 @@ import type { Load, ComputedLoad } from '@/types/loads';
 import { computeLoad, isActiveLoad, hasFinancials, finRev, finCost } from '@/lib/computeLoads';
 import type { DateRange } from '@/lib/comparison';
 import { BUSINESS_TZ, toBusinessDate } from '@/lib/dates';
+import { pickupRegionOf, deliveryRegionOf } from './regions';
 
 export type TimeframePreset = 'rolling7' | 'rolling30' | 'rolling90' | 'mtd' | 'qtd' | 'ytd' | 'custom';
 export type ViewMode = 'booked' | 'locked';
@@ -13,6 +14,10 @@ export interface Filters {
   owners: string[];
   equipmentType: string;
   search: string;
+  /** Pickup region (lib/regions.ts), or 'all' / missing for every place. */
+  pickupRegion?: string;
+  /** Delivery region, or 'all' / missing for every place. */
+  deliveryRegion?: string;
 }
 
 /** "Yesterday" and every load's ship date are decided in this time zone (see lib/dates.ts). */
@@ -136,6 +141,8 @@ export function matchesFilters(l: Load, f: Filters): boolean {
   if (f.excludedTeams.includes(teamOf(l))) return false;
   if (f.owners.length > 0 && !f.owners.includes(ownerOf(l))) return false;
   if (f.equipmentType !== 'all' && l.equipmentType !== f.equipmentType) return false;
+  if (f.pickupRegion && f.pickupRegion !== 'all' && pickupRegionOf(l) !== f.pickupRegion) return false;
+  if (f.deliveryRegion && f.deliveryRegion !== 'all' && deliveryRegionOf(l) !== f.deliveryRegion) return false;
   if (f.search) {
     const s = f.search.toLowerCase();
     const hit = [l.loadId, l.customerName, l.carrierName, l.broker, l.originCity, l.originState, l.destinationCity, l.destinationState,

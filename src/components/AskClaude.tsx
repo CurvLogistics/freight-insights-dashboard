@@ -96,6 +96,8 @@ export default function AskClaude() {
       filters.owners.length > 0 && `Account owner${filters.owners.length > 1 ? 's' : ''}: ${filters.owners.join(', ')}`,
       filters.excludedTeams.length > 0 && `Teams excluded: ${filters.excludedTeams.join(', ')}`,
       filters.equipmentType !== 'all' && `Equipment: ${filters.equipmentType}`,
+      filters.pickupRegion && filters.pickupRegion !== 'all' && `Pickup region: ${filters.pickupRegion}`,
+      filters.deliveryRegion && filters.deliveryRegion !== 'all' && `Delivery region: ${filters.deliveryRegion}`,
       filters.search && `Search: "${filters.search}"`,
     ].filter(Boolean).join(' | ');
     const prompt = buildPrompt(q, loads, header, ownLoadsOnly);

@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Search, AlertTriangle, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, MapPin, Filter, ChevronDown, ChevronRight, Truck, Info } from 'lucide-react';
 import { hasFinancials, finRev, finCost } from '@/lib/computeLoads';
+import { regionLaneOf } from '@/lib/regions';
+import { matchesStopFilter, stopKindOf, STOP_FILTER_LABELS, type StopFilter } from '@/lib/stops';
 import { selectLoads, shipDate } from '@/lib/filters';
 import { Checkbox } from '@/components/ui/checkbox';
 import InfoTip from '@/components/InfoTip';
@@ -25,7 +27,7 @@ const fmtDeltaNumber = (n?: number | null) => n != null ? `${n > 0 ? '+' : ''}${
 const fmtDeltaPct = (n?: number | null, suffix = '%') => n != null ? `${n > 0 ? '+' : ''}${n.toFixed(1)}${suffix}` : '—';
 const shortDateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-type LaneLevel = 'city' | 'state';
+type LaneLevel = 'city' | 'region' | 'state';
 type LookupMode = 'exact' | 'originComps' | 'destComps' | 'eitherSide' | 'closestMatch';
 type SortKey =
   | 'lane'
@@ -167,6 +169,11 @@ function getLaneIdentity(
       key: `state:${originState}->${destinationState}`,
       label: originState !== '?' && destinationState !== '?' ? `${originState} → ${destinationState}` : load.stateLane,
     };
+  }
+  if (level === 'region') {
+    // Nearby places count as one (lib/regions.ts); a place outside every region keeps its city name.
+    const label = regionLaneOf(load);
+    return { key: `region:${label}`, label };
   }
   // City lanes use the shared lane name (laneOf), so Lane Intelligence counts exactly what
   // the Executive Overview and Productivity count (RPT-19).
@@ -313,7 +320,18 @@ type ShipmentSortKey = 'date' | 'revenue' | 'cost' | 'margin';
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function LanesView() {
-  const { loads, prevLoads, compWindow, periodLoads, filters, viewMode } = useData();
+  const { loads: allLoads, prevLoads: allPrevLoads, compWindow, periodLoads: allPeriodLoads, filters, viewMode } = useData();
+  // Lane pricing uses point-to-point loads by default (1 pickup, 1 delivery): a multi-stop load's
+  // carrier cost covers every stop, so it would make the first-pickup → last-delivery lane look dearer.
+  const [stopFilter, setStopFilter] = useState<StopFilter>('p2p');
+  const loads = useMemo(() => allLoads.filter(l => matchesStopFilter(l, stopFilter)), [allLoads, stopFilter]);
+  const prevLoads = useMemo(() => allPrevLoads.filter(l => matchesStopFilter(l, stopFilter)), [allPrevLoads, stopFilter]);
+  const periodLoads = useMemo(() => allPeriodLoads.filter(l => matchesStopFilter(l, stopFilter)), [allPeriodLoads, stopFilter]);
+  const stopCounts = useMemo(() => {
+    const c = { p2p: 0, multi: 0, unknown: 0 };
+    allLoads.forEach(l => { c[stopKindOf(l)]++; });
+    return c;
+  }, [allLoads]);
   const { can } = useRole();
   const [level, setLevel] = useState<LaneLevel>('city');
   const [datRates, setDatRates] = useState<Record<string, number>>({});
@@ -1024,20 +1042,39 @@ export default function LanesView() {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-2xl font-bold">Lane Intelligence</h2>
-            <DataTrustBadge level="partial" tooltip="Lane data uses first pickup → final delivery. Multi-stop intermediate stops are not treated as separate lanes. State-level and flexible searches supported." />
+            <DataTrustBadge level="partial" tooltip="Lane = first pickup → final delivery. By default only point-to-point loads (1 pickup, 1 delivery) are used, so multi-stop costs don't skew lane prices; switch to Multi-stop or All loads in the menu on the right." />
           </div>
           <p className="text-muted-foreground text-sm mt-1">
             Quoting research tool · {laneRows.length} unique lane-equipment combos · Supports City, State, or mixed searches
           </p>
         </div>
-        <Select value={level} onValueChange={v => setLevel(v as LaneLevel)}>
-          <SelectTrigger className="h-9 w-36 text-xs"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="city">City → City</SelectItem>
-            <SelectItem value="state">State → State</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-2">
+          <Select value={stopFilter} onValueChange={v => setStopFilter(v as StopFilter)}>
+            <SelectTrigger className="h-9 w-44 text-xs" aria-label="Point-to-point or multi-stop"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(STOP_FILTER_LABELS) as StopFilter[]).map(k => (
+                <SelectItem key={k} value={k}>{STOP_FILTER_LABELS[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={level} onValueChange={v => setLevel(v as LaneLevel)}>
+            <SelectTrigger className="h-9 w-36 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="city">City → City</SelectItem>
+              <SelectItem value="region">Region → Region</SelectItem>
+              <SelectItem value="state">State → State</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
+
+      {/* Which loads the lanes below are built from */}
+      <p className="text-xs text-muted-foreground -mt-2">
+        {stopFilter === 'p2p' && <>Point-to-point loads only (1 pickup, 1 delivery){stopCounts.multi > 0 && <> · {stopCounts.multi.toLocaleString('en-US')} multi-stop load{stopCounts.multi === 1 ? '' : 's'} left out</>}.</>}
+        {stopFilter === 'multi' && <>Multi-stop loads only: lane = first pickup → last delivery, cost covers every stop.</>}
+        {stopFilter === 'all' && <>All loads, point-to-point and multi-stop.</>}
+        {stopCounts.unknown > 0 && <> {stopCounts.unknown.toLocaleString('en-US')} load{stopCounts.unknown === 1 ? ' has' : 's have'} no stop data from Turvo yet and {stopFilter === 'multi' ? 'are not shown' : 'count as point-to-point'}.</>}
+      </p>
 
       {!compWindow.covered && compWindow.reason && (
         <div className="flex items-start gap-2 text-xs text-muted-foreground bg-muted/50 border rounded-md px-3 py-2">

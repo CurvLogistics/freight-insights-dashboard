@@ -368,6 +368,27 @@ describe('RPT-09: Lane Comparison uses Mon–Sun weeks', () => {
   it('on a Sunday, last week is the week that ended a week ago', () => {
     expect(laneCompareRanges('lastWeek', '2026-11-01').a).toEqual({ start: '2026-10-19', end: '2026-10-25' });
   });
+  it('last 30 days ends yesterday, vs the 30 days right before', () => {
+    const r = laneCompareRanges('last30', '2026-10-28');
+    expect(r.a).toEqual({ start: '2026-09-28', end: '2026-10-27' });
+    expect(r.b).toEqual({ start: '2026-08-29', end: '2026-09-27' });
+  });
+  it('last 90 days ends yesterday, vs the 90 days right before', () => {
+    const r = laneCompareRanges('last90', '2026-10-28');
+    expect(r.a).toEqual({ start: '2026-07-30', end: '2026-10-27' });
+    expect(r.b).toEqual({ start: '2026-05-01', end: '2026-07-29' });
+  });
+  it('last quarter is the last full calendar quarter, vs the one before', () => {
+    const r = laneCompareRanges('lastQuarter', '2026-10-28');
+    expect(r.a).toEqual({ start: '2026-07-01', end: '2026-09-30' });
+    expect(r.b).toEqual({ start: '2026-04-01', end: '2026-06-30' });
+  });
+  it('last quarter crosses the year in January, and the first day of a quarter still means the one before', () => {
+    const r = laneCompareRanges('lastQuarter', '2027-01-01');
+    expect(r.a).toEqual({ start: '2026-10-01', end: '2026-12-31' });
+    expect(r.b).toEqual({ start: '2026-07-01', end: '2026-09-30' });
+    expect(laneCompareRanges('lastQuarter', '2026-02-15').a).toEqual({ start: '2025-10-01', end: '2025-12-31' });
+  });
 });
 
 describe('Carrier Action Needed: worst carrier per lane', () => {
