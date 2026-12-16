@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Search, AlertTriangle, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, MapPin, Filter, ChevronDown, ChevronRight, Truck, Info } from 'lucide-react';
-import { hasFinancials, finRev, finCost } from '@/lib/computeLoads';
+import { hasFinancials, finRev, finCost, isRatePending } from '@/lib/computeLoads';
 import { regionLaneOf, cityLaneOf, samePlaceOf } from '@/lib/regions';
 import { matchesStopFilter, stopKindOf, STOP_FILTER_LABELS, type StopFilter } from '@/lib/stops';
 import { selectLoads, shipDate } from '@/lib/filters';
@@ -56,6 +56,8 @@ interface LanePeriodStats {
   revenue: number;
   cost: number;
   lastShipDate: string;
+  /** Ship date of the latest load with both revenue and cost (source of lastCost / lastSell) */
+  lastFinDate?: string;
   lastCost: number | null;
   lastSell: number | null;
 }
@@ -105,6 +107,8 @@ interface HistoricalShipment {
   revenue: number;
   cost: number;
   hasCost: boolean;
+  /** $0 revenue with a carrier cost: customer rate not entered yet, left out of every average. */
+  ratePending: boolean;
   margin: number;
   equipment: string;
 }
@@ -197,7 +201,9 @@ function updatePeriodStats(stats: LanePeriodStats, load: ComputedLoad): void {
   stats.loads += 1;
   if (hasFinancials(load)) { stats.finLoads += 1; stats.revenue += finRev(load); stats.cost += finCost(load); }
   const d = getShipmentDate(load);
-  if (d && d > stats.lastShipDate) { stats.lastShipDate = d; stats.lastCost = load.carrierCost ?? null; stats.lastSell = load.revenue ?? null; }
+  if (d && d > stats.lastShipDate) stats.lastShipDate = d;
+  // Last cost / sell only from a load with both figures, so a rate-pending load doesn't show $0 sell
+  if (d && hasFinancials(load) && d >= (stats.lastFinDate ?? '')) { stats.lastFinDate = d; stats.lastCost = load.carrierCost ?? null; stats.lastSell = load.revenue ?? null; }
 }
 
 function getAverage(total: number, count: number): number | null {
@@ -550,9 +556,11 @@ export default function LanesView() {
       const totalCost = entry.loads.reduce((s, l) => s + finCost(l), 0);
       const finCount = entry.loads.filter(hasFinancials).length;
       const mostRecent = sorted[0];
+      // Last cost / sell come from the latest load that has both, never a rate-pending one
+      const mostRecentFin = sorted.find(hasFinancials);
       const lastShipDate = mostRecent ? getShipmentDate(mostRecent) : '';
       const lastShipMs = parseDateOnly(lastShipDate);
-      const hasMissing = entry.loads.some(l => l.revenue == null || l.carrierCost == null);
+      const hasMissing = entry.loads.some(l => !hasFinancials(l));
 
       return {
         lane: entry.lane,
@@ -563,8 +571,8 @@ export default function LanesView() {
         avgRevenue: finCount > 0 ? totalRev / finCount : 0,
         avgMargin: totalRev > 0 ? ((totalRev - totalCost) / totalRev) * 100 : 0,
         lastShipped: lastShipDate,
-        lastCost: mostRecent?.carrierCost ?? null,
-        lastSell: mostRecent?.revenue ?? null,
+        lastCost: mostRecentFin?.carrierCost ?? null,
+        lastSell: mostRecentFin?.revenue ?? null,
         daysAgo: lastShipMs != null ? Math.max(0, Math.round((todayMs - lastShipMs) / DAY_MS)) : null,
         shipments: sorted.map(l => ({
           loadId: l.loadId,
@@ -575,6 +583,7 @@ export default function LanesView() {
           revenue: l.revenue ?? 0,
           cost: l.carrierCost ?? 0,
           hasCost: l.carrierCost != null,
+          ratePending: isRatePending(l),
           margin: l.revenue && l.revenue > 0 ? ((l.revenue - (l.carrierCost ?? 0)) / l.revenue) * 100 : 0,
           equipment: getEquipmentLabel(l),
         })),
@@ -1026,9 +1035,13 @@ export default function LanesView() {
                       <td className="py-1.5 px-2">{s.destination}</td>
                       <td className="py-1.5 px-2">{s.carrier}</td>
                       <td className="py-1.5 px-2"><Badge variant="outline" className="text-[10px] px-1 py-0">{s.equipment}</Badge></td>
-                      <td className="py-1.5 px-2 text-right font-mono">{fmt(Math.round(s.revenue))}</td>
+                      <td className="py-1.5 px-2 text-right font-mono">
+                        {s.ratePending
+                          ? <span className="text-amber-600" title="Customer rate not entered in Turvo yet. Left out of averages and last sell.">pending</span>
+                          : fmt(Math.round(s.revenue))}
+                      </td>
                       <td className="py-1.5 px-2 text-right font-mono">{fmt(Math.round(s.cost))}</td>
-                      <td className={`py-1.5 px-2 text-right font-mono ${marginColor(s.margin)}`}>{pct(s.margin)}</td>
+                      <td className={`py-1.5 px-2 text-right font-mono ${s.ratePending ? 'text-muted-foreground' : marginColor(s.margin)}`}>{s.ratePending ? '—' : pct(s.margin)}</td>
                     </tr>
                   ))}
                 </tbody>
