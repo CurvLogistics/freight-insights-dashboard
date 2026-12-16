@@ -10,7 +10,7 @@ import { ComputedLoad } from '@/types/loads';
 import { isScored, UNKNOWN_LANE } from '@/lib/computeLoads';
 import { summarizeOtd, type OtdSummary } from '@/lib/delayReasons';
 import { DataTrustBadge, DataWarnings } from '@/components/DataTrust';
-import { businessTodayDate, customerShares, customerPart } from '@/lib/filters';
+import { businessTodayDate, customerShares, customerPart, MIN_CUSTOMER_LOADS } from '@/lib/filters';
 import { KPICard, MiniCard, otpColor, comparisonText, type KpiChange } from '@/components/ScorecardCards';
 import { METRIC_INFO, type MetricInfo } from '@/lib/metricInfo';
 
@@ -35,6 +35,8 @@ function getRegion(state?: string): string {
 
 type SortKey = 'name' | 'loads' | 'revenue' | 'cost' | 'profit' | 'margin' | 'activeLanes' | 'avgRevLoad';
 type SortDir = 'asc' | 'desc';
+/** Sorts that would reveal margin or profit through the row order. Not allowed in the customer view. */
+const INTERNAL_SORT_KEYS: SortKey[] = ['cost', 'profit', 'margin'];
 type LaneSortKey = 'lane' | 'loads' | 'avgRevenue' | 'avgCost' | 'margin';
 
 interface CustomerRow {
@@ -82,7 +84,7 @@ export default function CustomerScorecardView() {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('revenue');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [minLoads, setMinLoads] = useState(3);
+  const [minLoads, setMinLoads] = useState(MIN_CUSTOMER_LOADS);
   const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
   const [laneSortKey, setLaneSortKey] = useState<LaneSortKey>('loads');
   const [laneSortDir, setLaneSortDir] = useState<SortDir>('desc');
@@ -227,9 +229,9 @@ export default function CustomerScorecardView() {
       const s = search.toLowerCase();
       result = result.filter(c => c.name.toLowerCase().includes(s));
     }
-    if (flagFilter !== 'all') result = result.filter(c => c.flags.includes(flagFilter));
+    if (flagFilter !== 'all' && !shareView) result = result.filter(c => c.flags.includes(flagFilter));
     return result;
-  }, [customers, search, minLoads, flagFilter]);
+  }, [customers, search, minLoads, flagFilter, shareView]);
 
   const sorted = useMemo(() => {
     const arr = [...filtered];
@@ -313,10 +315,15 @@ export default function CustomerScorecardView() {
           <Eye className="w-3.5 h-3.5" /> Internal View
         </button>
         <button
-          onClick={() => setShareView(true)}
+          onClick={() => {
+            setShareView(true);
+            // Sorting or filtering by margin/profit would still show it through the row order
+            if (INTERNAL_SORT_KEYS.includes(sortKey)) { setSortKey('revenue'); setSortDir('desc'); }
+            setFlagFilter('all');
+          }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${shareView ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
         >
-          <EyeOff className="w-3.5 h-3.5" /> Shareable View
+          <EyeOff className="w-3.5 h-3.5" /> Customer View
         </button>
       </div>
 
@@ -350,13 +357,13 @@ export default function CustomerScorecardView() {
                 {availableRegions.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={flagFilter} onValueChange={setFlagFilter}>
+            {!shareView && <Select value={flagFilter} onValueChange={setFlagFilter}>
               <SelectTrigger className="w-[200px] h-8 text-xs"><SelectValue placeholder="Filter by flag" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Customers</SelectItem>
                 {allFlags.map(f => <SelectItem key={f} value={f}>{f}</SelectItem>)}
               </SelectContent>
-            </Select>
+            </Select>}
             <span className="text-xs text-muted-foreground ml-auto">{sorted.length} of {customers.length} customers</span>
           </div>
         </CardContent>
@@ -484,9 +491,9 @@ function ShareableDetail({ c, handleLaneSort, laneSortKey, laneSortDir }: {
         <MiniCard label="Last Shipment" value={lastDate} />
       </div>
 
+      {/* No lane concentration here: it's our dependency risk, not something to share with the customer */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <MiniCard label="Days Since Last" value={c.daysSinceLast != null ? `${c.daysSinceLast}d` : '—'} />
-        <MiniCard label="Lane Concentration" value={`${c.topLanePct.toFixed(0)}% in top 3`} />
       </div>
 
       <ServicePerformanceSection c={c} />

@@ -220,3 +220,32 @@ function regionOrCity(city?: string, state?: string, zip?: string): string {
 /** "Salinas Valley, CA → New York City (Hunts Point)". */
 export const regionLaneOf = (l: PlaceFields) =>
   `${regionOrCity(l.originCity, l.originState, l.originZip)} → ${regionOrCity(l.destinationCity, l.destinationState, l.destinationZip)}`;
+
+/**
+ * Places that are the same shipping point under two names, merged even at the City lane level
+ * (regions only merge at the Region level). Farmers Best is "Nogales" in Turvo while other
+ * Nogales-area shippers say "Rio Rico", which split one lane in two.
+ */
+const SAME_PLACE: { name: string; cities: string[] }[] = [
+  { name: 'Nogales / Rio Rico, AZ', cities: ['Nogales, AZ', 'Rio Rico, AZ'] },
+];
+const SAME_PLACE_BY_CITY = new Map<string, string>();
+for (const p of SAME_PLACE) {
+  for (const c of p.cities) {
+    const i = c.lastIndexOf(',');
+    SAME_PLACE_BY_CITY.set(placeKey(c.slice(0, i), c.slice(i + 1)), p.name);
+  }
+}
+
+/** "Nogales / Rio Rico, AZ" for either name, or null when the place has no other name. */
+export const samePlaceOf = (city?: string, state?: string): string | null =>
+  SAME_PLACE_BY_CITY.get(placeKey(city, state)) ?? null;
+
+/** City lane name (laneOf) with merged places swapped in: "Nogales / Rio Rico, AZ → Bronx, NY". */
+export function cityLaneOf(l: PlaceFields, lane: string): string {
+  const o = samePlaceOf(l.originCity, l.originState);
+  const d = samePlaceOf(l.destinationCity, l.destinationState);
+  if (!o && !d) return lane;
+  const [laneO, laneD] = lane.split(' → ');
+  return `${o ?? laneO} → ${d ?? laneD}`;
+}

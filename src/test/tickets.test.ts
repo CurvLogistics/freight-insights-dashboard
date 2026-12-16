@@ -614,3 +614,61 @@ describe('rate pending ($0 customer bill, carrier cost in)', () => {
     expect(a.profit).toBe(100);
   });
 });
+
+describe('on-time breakdown: customer and shipper made the carrier late (Adrian)', () => {
+  // Original delivery 10/05 08:00; carrier on time at pickup in every case unless set
+  const base = (extra: Partial<Load>): Load => ({
+    loadId: 'B', serviceSource: 'turvo', onTimePickup: 'On Time',
+    onTimeDelivery: 'Late', onTimeDeliveryTurvo: 'Late', onTimeDeliveryOriginal: 'Late',
+    originalPickupAppointment: '2026-10-03T08:00:00Z', scheduledPickupDate: '2026-10-03T08:00:00Z',
+    originalDeliveryAppointment: '2026-10-05T08:00:00Z', deliveryArrival: '2026-10-05T11:00:00Z', // 3h late
+    ...extra,
+  });
+
+  it('slow loading with no date change is the shipper\'s, and excused', () => {
+    const l = computeLoad(base({ hoursAtShipper: 6 })); // 4h over the normal 2h covers 3h late
+    expect(l.delayFault).toBe('shipper');
+    expect(l.excludedFromOnTime).toBe(true);
+    expect(l.onTimeDelivery).toBe('Excluded');
+    expect(l.delayFaultWhy).toContain('at shipper');
+  });
+
+  it('a long load that does not cover the lateness stays the carrier\'s', () => {
+    const l = computeLoad(base({ hoursAtShipper: 3, deliveryArrival: '2026-10-05T20:00:00Z' })); // 1h extra, 12h late
+    expect(l.delayFault).toBe('carrier');
+    expect(l.excludedFromOnTime).toBe(false);
+  });
+
+  it('customer moving the pickup later is the customer\'s', () => {
+    const l = computeLoad(base({ pickupRescheduled: true, scheduledPickupDate: '2026-10-03T14:00:00Z' })); // +6h
+    expect(l.delayFault).toBe('customer');
+    expect(l.excludedFromOnTime).toBe(true);
+  });
+
+  it('carrier late to pickup gets no excuse', () => {
+    const l = computeLoad(base({ onTimePickup: 'Late', hoursAtShipper: 8 }));
+    expect(l.delayFault).toBe('carrier');
+    expect(l.excludedFromOnTime).toBe(false);
+  });
+
+  it('a carrier fault entered in Turvo wins over slow loading', () => {
+    const l = computeLoad(base({ hoursAtShipper: 8, delayReason: 'CARRIER' }));
+    expect(l.delayFault).toBe('carrier');
+    expect(l.excludedFromOnTime).toBe(false);
+  });
+
+  it('fair and original now differ', () => {
+    const loads = [
+      computeLoad(base({ loadId: '1', onTimeDelivery: 'On Time', onTimeDeliveryTurvo: 'On Time', onTimeDeliveryOriginal: 'On Time', deliveryArrival: '2026-10-05T07:00:00Z' })),
+      computeLoad(base({ loadId: '2' })),                                    // carrier
+      computeLoad(base({ loadId: '3', hoursAtShipper: 7 })),                 // shipper
+      computeLoad(base({ loadId: '4', pickupRescheduled: true, scheduledPickupDate: '2026-10-04T08:00:00Z' })), // customer
+    ];
+    const s = summarizeOtd(loads);
+    expect(s.rawPct).toBe(25);
+    expect(s.truePct).toBe(50);
+    expect(s.excludedCustomer).toBe(1);
+    expect(s.excludedShipper).toBe(1);
+    expect(s.carrierLate).toBe(1);
+  });
+});

@@ -21,7 +21,7 @@ export const METRIC_INFO = {
     source: 'Turvo appointments & arrivals',
   },
   otdFair: {
-    text: 'Delivered by the first appointment, excluding loads the customer moved or the shipper held. "Turvo %" uses the latest appointment.',
+    text: 'Delivered by the first appointment, leaving out loads made late by the customer (moved the pickup or delivery date) or the shipper (slow loading while the carrier was on time). "Turvo %" uses the latest appointment.',
     source: 'Turvo appointments & arrivals',
   },
 
@@ -39,7 +39,7 @@ export const METRIC_INFO = {
     source: 'Turvo appointment history',
   },
   rescheduled: {
-    text: 'Deliveries moved by the customer or held by the shipper. Left out of on-time % in the Fair view.',
+    text: 'Late loads caused by the customer (moved the pickup or delivery date) or the shipper (slow loading). Left out of on-time % in the Fair view.',
     source: 'Turvo appointment history',
   },
   cantScore: {

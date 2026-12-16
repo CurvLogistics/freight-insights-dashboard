@@ -134,6 +134,12 @@ export function matchesFocus(l: ComputedLoad, focus: Focus): boolean {
  * Rank tables hide entities with too few loads to be meaningful. A fixed 10 emptied every
  * table on short ranges (Oct 1–7 had 13 loads in total), so the bar scales with the range.
  */
+/**
+ * Customers show from 2 loads, whatever the range: most customers ship a few loads a month, and a
+ * higher bar left only Farmers Best in Top Customers (Green Point had 2). Used by Top Customers
+ * (Executive Overview) and as the Customer Scorecard's default "Min loads".
+ */
+export const MIN_CUSTOMER_LOADS = 2;
 export const minRankLoads = (r: DateRange) => (daysInRange(r) >= 28 ? 10 : daysInRange(r) >= 14 ? 5 : 2);
 /** Every non-date filter. Used for the current AND comparison period, on every page. */
 export function matchesFilters(l: Load, f: Filters): boolean {

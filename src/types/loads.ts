@@ -121,6 +121,8 @@ export interface ComputedLoad extends Load {
   delayFault: DelayFault | null;
   /** 'turvo' = from the structured Turvo field; 'inferred' = guessed by the sync. */
   delayFaultSource: DelayFaultSource | null;
+  /** Plain-English reason for delayFault, e.g. "7.5h at shipper (normal 2h); delivered 3.0h after the original appointment". */
+  delayFaultWhy?: string;
 }
 
 export interface DataQuality {
