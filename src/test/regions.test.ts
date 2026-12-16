@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { REGIONS, regionOf, regionLaneOf, fixState } from '@/lib/regions';
+import { REGIONS, regionOf, regionLaneOf, fixState, cityLaneOf } from '@/lib/regions';
+import { laneOf } from '@/lib/computeLoads';
 import { matchesFilters, type Filters } from '@/lib/filters';
 import type { Load } from '@/types/loads';
 
@@ -84,5 +85,21 @@ describe('region lanes and filters', () => {
     // 'all' (or nothing picked) keeps every place, including loads outside every region
     expect([sal, nog].filter(l => matchesFilters(l, { ...f, pickupRegion: 'all', deliveryRegion: 'all' }))).toHaveLength(2);
     expect([sal, nog].filter(l => matchesFilters(l, f))).toHaveLength(2);
+  });
+});
+
+describe('same place under two names (city lanes)', () => {
+  const lane = (oc: string, os: string, dc: string, ds: string) => {
+    const l = { originCity: oc, originState: os, destinationCity: dc, destinationState: ds };
+    return cityLaneOf(l, laneOf(l));
+  };
+  it('Nogales (Farmers Best) and Rio Rico are one lane', () => {
+    expect(lane('Nogales', 'AZ', 'Bronx', 'NY')).toBe('Nogales / Rio Rico, AZ → Bronx, NY');
+    expect(lane('RIO RICO', 'az', 'Bronx', 'NY')).toBe('Nogales / Rio Rico, AZ → Bronx, NY');
+    expect(lane('Bronx', 'NY', 'Rio Rico', 'Arizona')).toBe('Bronx, NY → Nogales / Rio Rico, AZ');
+  });
+  it('leaves other places alone', () => {
+    expect(lane('Tubac', 'AZ', 'Bronx', 'NY')).toBe('Tubac, AZ → Bronx, NY');
+    expect(lane('Nogales', 'TX', 'Bronx', 'NY')).toBe('Nogales, TX → Bronx, NY');
   });
 });

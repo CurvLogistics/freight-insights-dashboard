@@ -30,6 +30,8 @@ export default function TopLanesCard() {
     : groupForSelection(filters.owners, groups)?.name
     ?? (filters.owners.length <= 2 ? filters.owners.join(' + ') : `${filters.owners.length} people`);
   const showAgents = canSeeAll && filters.owners.length !== 1;
+  // Brokers get rates, margin and cost per lane, but not who the customers are
+  const showCustomers = canSeeAll;
 
   return (
     <Card>
@@ -69,7 +71,7 @@ export default function TopLanesCard() {
                   <th className="text-right py-2 px-3">Avg rate</th>
                   <th className="text-right py-2 px-3">Margin</th>
                   {showAgents && <th className="text-left py-2 px-3">Run by</th>}
-                  <th className="text-left py-2 px-3">Top customers</th>
+                  {showCustomers && <th className="text-left py-2 px-3">Top customers</th>}
                 </tr>
               </thead>
               <tbody>
@@ -82,7 +84,7 @@ export default function TopLanesCard() {
                     <td className="py-1.5 px-3 text-right font-mono">{money(r.avgRate)}</td>
                     <td className="py-1.5 px-3 text-right font-mono">{r.margin == null ? '—' : `${r.margin.toFixed(1)}%`}</td>
                     {showAgents && <td className="py-1.5 px-3 whitespace-nowrap" title={list(r.agents, 99)}>{list(r.agents, 3, true)}</td>}
-                    <td className="py-1.5 px-3 text-muted-foreground max-w-[260px] truncate" title={list(r.customers, 99)}>{list(r.customers, 2)}</td>
+                    {showCustomers && <td className="py-1.5 px-3 text-muted-foreground max-w-[260px] truncate" title={list(r.customers, 99)}>{list(r.customers, 2)}</td>}
                   </tr>
                 ))}
               </tbody>

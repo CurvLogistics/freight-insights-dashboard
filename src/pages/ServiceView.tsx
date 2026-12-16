@@ -23,9 +23,9 @@ const STATUS_FILTERS: { key: StatusFilter; label: string; match: (l: ComputedLoa
   { key: 'hidden', label: 'Hidden late', match: l => l.hiddenLate },
   { key: 'on-time-pickup', label: 'On-time pickup', match: l => l.onTimePickup === 'On Time' },
   { key: 'late-pickup', label: 'Late pickup', match: l => l.onTimePickup === 'Late' },
-  { key: 'customer', label: 'Customer fault (excused)', match: l => l.excludedFromOnTime && l.delayFault === 'customer' },
-  { key: 'shipper', label: 'Shipper fault (excused)', match: l => l.excludedFromOnTime && l.delayFault === 'shipper' },
-  { key: 'excluded', label: 'Rescheduled by customer/shipper', match: l => l.excludedFromOnTime && (l.delayFault === 'customer' || l.delayFault === 'shipper') },
+  { key: 'customer', label: 'Late — customer (excused)', match: l => l.excludedFromOnTime && l.delayFault === 'customer' },
+  { key: 'shipper', label: 'Late — shipper (excused)', match: l => l.excludedFromOnTime && l.delayFault === 'shipper' },
+  { key: 'excluded', label: 'Late — customer or shipper (excused)', match: l => l.excludedFromOnTime && (l.delayFault === 'customer' || l.delayFault === 'shipper') },
   { key: 'unconfirmed', label: 'Reschedule — reason unknown', match: l => !!l.deliveryRescheduled && l.rescheduleReason === 'unknown' },
   { key: 'unknown', label: "Can't score", match: (_l, d) => d === 'Unknown' },
   { key: 'long-wait', label: `Waited ${LONG_WAIT_HOURS}h+ at shipper/receiver`, match: l => longWaitAtShipper(l) || longWaitAtReceiver(l) },
@@ -147,7 +147,7 @@ export default function ServiceView() {
         <MetricCard label={basis === 'original' ? 'On-Time vs Original Appt' : 'True On-Time Delivery'} value={fmtPct(kpi.delPct)} sub={`${scoredOf(kpi.delKnown, kpi.total)} · ${basis === 'original' ? `Fair ${fmtPct(kpi.fairPct)}` : `Original appt ${fmtPct(kpi.rawPct)}`}${kpi.turvoPct != null ? ` · Turvo ${fmtPct(kpi.turvoPct)}` : ''}`} tone={lowCoverage(kpi.delKnown, kpi.total) ? 'warn' : 'good'} info={basis === 'original' ? METRIC_INFO.otdOriginal : METRIC_INFO.otdFair} />
         <MetricCard label="Late Shipments" value={kpi.late.toString()} sub="Late at delivery" tone={kpi.late === 0 ? 'good' : 'bad'} info={METRIC_INFO.lateShipments} onClick={() => openList('late')} />
         <MetricCard label="Hidden Late" value={kpi.hidden.toString()} sub="On time in Turvo, date moved" tone={kpi.hidden === 0 ? 'good' : 'bad'} info={METRIC_INFO.hiddenLate} onClick={() => openList('hidden')} />
-        <MetricCard label="Rescheduled (Cust/Shipper)" value={kpi.excluded.toString()} sub={`${kpi.customer} customer · ${kpi.shipper} shipper · ${basis === 'fair' ? 'not in on-time %' : 'scored in this view'}`} tone="neutral" info={METRIC_INFO.rescheduled} onClick={() => openList('excluded')} />
+        <MetricCard label="Late — Customer/Shipper" value={kpi.excluded.toString()} sub={`${kpi.customer} customer · ${kpi.shipper} shipper · ${basis === 'fair' ? 'not in on-time %' : 'scored in this view'}`} tone="neutral" info={METRIC_INFO.rescheduled} onClick={() => openList('excluded')} />
         <MetricCard label="Can't Score" value={kpi.unknown.toString()} sub="Missing arrival time" tone={kpi.unknown === 0 ? 'good' : 'warn'} info={METRIC_INFO.cantScore} onClick={() => openList('unknown')} />
         <MetricCard label={`Long Wait (${LONG_WAIT_HOURS}h+)`} value={kpi.longWait.toString()} sub={`${kpi.lateLongWait} of ${kpi.late} late loads`} tone={kpi.lateLongWait === 0 ? 'good' : 'warn'} info={METRIC_INFO.longWait} onClick={() => openList('long-wait')} />
       </div>
@@ -280,6 +280,7 @@ export default function ServiceView() {
           { label: 'On time vs original', render: l => <StatusBadge status={(l as ComputedLoad).onTimeDeliveryActual} />, csv: l => (l as ComputedLoad).onTimeDeliveryActual },
           { label: 'On time (fair)', render: l => <StatusBadge status={(l as ComputedLoad).onTimeDelivery} />, csv: l => (l as ComputedLoad).onTimeDelivery },
           { label: 'Delay fault', render: l => faultText(l as ComputedLoad), csv: l => faultText(l as ComputedLoad) },
+          { label: 'Why', render: l => (l as ComputedLoad).delayFaultWhy ?? '—', csv: l => (l as ComputedLoad).delayFaultWhy ?? '' },
           { label: 'Reason source', render: l => sourceText(l as ComputedLoad), csv: l => sourceText(l as ComputedLoad) },
           { label: 'Late by', align: 'right', render: l => (l.minutesLate ? formatDuration(l.minutesLate) : '—'), csv: l => l.minutesLate },
         ]}

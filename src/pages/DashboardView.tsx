@@ -16,7 +16,7 @@ import { ESTIMATED_PERSON_NOTE, countEstimated } from '@/lib/history';
 import { finRev, finCost, isRatePending, DATA_QUALITY_CHECKS, getDataQualityLoads, computeDataQuality, type DataQualityIssue } from '@/lib/computeLoads';
 import LoadListDrawer, { type ExtraColumn } from '@/components/LoadListDrawer';
 import MarginLosses from '@/components/MarginLosses';
-import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
+import { aggregate, groupBy, shipDate, teamOf, ownerOf, applyFocus, splitByCustomer, matchesFilters, selectLoads, minRankLoads, MIN_CUSTOMER_LOADS, daysInRange, VIEW_MODE_HELP, type Focus } from '@/lib/filters';
 import { formatUSShortDate, formatUSDate } from '@/lib/dates';
 import { getDatasetBounds, getComparisonWindow } from '@/lib/comparison';
 import { LANE_COMPARE_PRESETS, laneCompareRanges, type LaneComparePreset, type LaneCompareRanges } from '@/lib/laneComparison';
@@ -225,17 +225,17 @@ export default function DashboardView() {
   // table can always add up to the total. Same rule as the owner filter and Productivity.
   const minLoads = minRankLoads(filters.dateRange);
   const periodText = rangeLabel(filters.dateRange);
-  const rankGroups = (groups: Map<string, typeof loads>, what: string) => {
+  const rankGroups = (groups: Map<string, typeof loads>, what: string, min = minLoads) => {
     const all = [...groups.entries()]
       .map(([name, ls]) => { const a = aggregate(ls); return { name, loads: a.loads, revenue: a.finRevenue, cost: a.cost, profit: a.profit, margin: a.margin, hasAnyCost: a.finLoads > 0 }; });
-    const rows = all.filter(r => r.loads >= minLoads && r.revenue > 0 && r.hasAnyCost);
+    const rows = all.filter(r => r.loads >= min && r.revenue > 0 && r.hasAnyCost);
     // Distinct loads: a split-billed load sits under each of its customers but is one load.
     const shownIds = new Set(rows.flatMap(r => (groups.get(r.name) ?? []).map(l => l.loadId)));
     const shownLoads = shownIds.size;
     const hiddenGroups = all.length - rows.length;
     const note = shownLoads === loads.length
       ? `All ${loads.length} loads from ${periodText} included.`
-      : `Showing ${shownLoads} of ${loads.length} loads from ${periodText}. ${loads.length - shownLoads} loads are hidden: they belong to ${hiddenGroups} ${what} with fewer than ${minLoads} loads or no carrier cost. Totals at the top include them.`;
+      : `Showing ${shownLoads} of ${loads.length} loads from ${periodText}. ${loads.length - shownLoads} loads are hidden: they belong to ${hiddenGroups} ${what} with fewer than ${min} loads or no carrier cost. Totals at the top include them.`;
     return { rows, note };
   };
 
@@ -243,11 +243,11 @@ export default function DashboardView() {
   const allProfit = aggregate(loads).profit;
   const rankBy = (keyFn: (l: typeof loads[0]) => string, what: string) => rankGroups(groupBy(loads, keyFn), what);
   // Split-billed loads count toward every customer on them, each with its own billed amount.
-  const qualifiedCust = rankGroups(splitByCustomer(loads), 'customers');
+  const qualifiedCust = rankGroups(splitByCustomer(loads), 'customers', MIN_CUSTOMER_LOADS);
   const qualifiedBrokers = rankBy(ownerOf, 'brokers');
   const qualifiedLanes = rankBy(l => l.lane, 'lanes');
-  const rankEmpty = (what: string) =>
-    loads.length === 0 ? 'No loads in this period' : `No ${what} with ${minLoads}+ loads and carrier cost in this period`;
+  const rankEmpty = (what: string, min = minLoads) =>
+    loads.length === 0 ? 'No loads in this period' : `No ${what} with ${min}+ loads and carrier cost in this period`;
 
   const handleRowClick = useCallback((type: 'customer' | 'broker' | 'lane') => (name: string) => {
     setDashFilter(prev => prev?.type === type && prev.value === name ? null : { type, value: name });
@@ -533,7 +533,7 @@ export default function DashboardView() {
         <InteractiveRankTable title={`Brokers · ${periodText}`} data={qualifiedBrokers.rows} footnote={qualifiedBrokers.note} emptyMessage={rankEmpty('brokers')}
           defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
           onRowClick={handleRowClick('broker')} selectedRow={dashFilter?.type === 'broker' ? dashFilter.value : null} />
-        <InteractiveRankTable title={`Customers · ${periodText}`} data={qualifiedCust.rows} footnote={qualifiedCust.note} emptyMessage={rankEmpty('customers')}
+        <InteractiveRankTable title={`Customers · ${periodText}`} data={qualifiedCust.rows} footnote={qualifiedCust.note} emptyMessage={rankEmpty('customers', MIN_CUSTOMER_LOADS)}
           defaultSort="profit" defaultDir="desc" quickSorts={DEFAULT_QUICK_SORTS} totalProfit={allProfit}
           onRowClick={handleRowClick('customer')} selectedRow={dashFilter?.type === 'customer' ? dashFilter.value : null} />
       </div>

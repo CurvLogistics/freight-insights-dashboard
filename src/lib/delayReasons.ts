@@ -1,4 +1,5 @@
 import type { Load, OnTimeStatus } from '@/types/loads';
+import { hoursAtShipperOf, LONG_WAIT_HOURS } from '@/lib/dwell';
 
 /** Who caused a delivery delay / reschedule. 'unknown' = moved with no reason we can trust. */
 export type DelayFault = 'customer' | 'shipper' | 'carrier' | 'unknown';
@@ -26,26 +27,76 @@ export function parseDelayReason(text?: string | null): DelayFault | null {
   return null;
 }
 
+const hoursBetween = (from?: string, to?: string): number | null => {
+  if (!from || !to) return null;
+  const h = (Date.parse(to) - Date.parse(from)) / 3_600_000;
+  return Number.isFinite(h) ? h : null;
+};
+
+const fmtH = (h: number) => (h >= 24 ? `${(h / 24).toFixed(1)}d` : `${h.toFixed(1)}h`);
+
+type FaultFields = Pick<Load, 'delayReason' | 'deliveryRescheduled' | 'rescheduleReason' | 'onTimeDeliveryTurvo'
+  | 'onTimePickup' | 'pickupRescheduled' | 'originalPickupAppointment' | 'scheduledPickupDate'
+  | 'originalDeliveryAppointment' | 'deliveryArrival' | 'hoursAtShipper' | 'pickupArrival' | 'pickupDeparture'>;
+
+/**
+ * A delivery late vs. the original appointment, explained by the customer or the shipper even
+ * though the delivery date never moved (Adrian: slow loading makes carriers look late).
+ * Only when the carrier was on time at pickup, and only when the lost time covers the lateness:
+ * - customer: the pickup appointment was pushed later (by at least as much as the delivery was late)
+ * - shipper:  the truck sat at the shipper longer than a normal load (LONG_WAIT_HOURS), and the
+ *             extra hours cover the lateness
+ * When both add up only together, the bigger one gets the fault.
+ */
+function explainedLate(load: FaultFields): { fault: 'customer' | 'shipper'; why: string } | null {
+  if (load.onTimePickup !== 'On Time') return null;
+  const lateH = hoursBetween(load.originalDeliveryAppointment, load.deliveryArrival);
+  if (lateH == null || lateH <= 0) return null;
+  const pickupShift = load.pickupRescheduled
+    ? Math.max(0, hoursBetween(load.originalPickupAppointment, load.scheduledPickupDate) ?? 0) : 0;
+  const atShipper = hoursAtShipperOf(load);
+  const extraLoading = Math.max(0, (atShipper ?? 0) - LONG_WAIT_HOURS);
+  if (pickupShift + extraLoading < lateH) return null;
+  return pickupShift >= extraLoading
+    ? { fault: 'customer', why: `Pickup moved ${fmtH(pickupShift)} later; delivered ${fmtH(lateH)} after the original appointment` }
+    : { fault: 'shipper', why: `${fmtH(atShipper!)} at shipper (normal ${LONG_WAIT_HOURS}h); delivered ${fmtH(lateH)} after the original appointment` };
+}
+
 /**
  * Delay fault for one load. Priority:
- * 1. the structured reason entered in Turvo (once the field exists — ticket 14)
- * 2. late even against the revised appointment → carrier (no reschedule excuses that)
- * 3. the reason the sync inferred from a delivery reschedule ('unknown' stays unknown)
- * 4. a late delivery with no reschedule is the carrier's
+ * 1. late even against the revised appointment → carrier (no reschedule excuses that)
+ * 2. the structured reason entered in Turvo (ticket 14)
+ * 3. the sync found the customer's requested date or a shipper hold behind a delivery move
+ * 4. late vs. the original appointment, explained by a moved pickup or slow loading (explainedLate)
+ * 5. the sync's other move reasons ('carrier', 'unknown')
+ * 6. a late delivery with nothing explaining it is the carrier's
  */
 export function getDelayFault(
-  load: Pick<Load, 'delayReason' | 'deliveryRescheduled' | 'rescheduleReason' | 'onTimeDeliveryTurvo'>,
+  load: FaultFields,
   rawDelivery: OnTimeStatus,
-): { fault: DelayFault | null; source: DelayFaultSource | null } {
+): { fault: DelayFault | null; source: DelayFaultSource | null; why?: string } {
   // A missed revised date is the carrier's, whatever moved the date (same rule as isExcludedReschedule)
-  if (load.deliveryRescheduled && load.onTimeDeliveryTurvo === 'Late') return { fault: 'carrier', source: 'inferred' };
+  if (load.deliveryRescheduled && load.onTimeDeliveryTurvo === 'Late') {
+    return { fault: 'carrier', source: 'inferred', why: 'Late even against the moved delivery appointment' };
+  }
   const explicit = parseDelayReason(load.delayReason);
-  if (explicit) return { fault: explicit, source: 'turvo' };
+  if (explicit) return { fault: explicit, source: 'turvo', why: `Entered in Turvo: ${load.delayReason}` };
+  if (load.deliveryRescheduled && (load.rescheduleReason === 'customer' || load.rescheduleReason === 'shipper_delay')) {
+    return load.rescheduleReason === 'customer'
+      ? { fault: 'customer', source: 'inferred', why: "Delivery moved to the customer's requested date" }
+      : { fault: 'shipper', source: 'inferred', why: 'Held at the shipper, delivery pushed later' };
+  }
+  if (rawDelivery === 'Late') {
+    const explained = explainedLate(load);
+    if (explained) return { ...explained, source: 'inferred' };
+  }
   if (load.deliveryRescheduled && load.rescheduleReason) {
     const fault: DelayFault = load.rescheduleReason === 'shipper_delay' ? 'shipper' : load.rescheduleReason;
-    return { fault, source: 'inferred' };
+    return { fault, source: 'inferred', why: fault === 'unknown' ? 'Load moved, nobody recorded why' : 'Only the delivery date moved' };
   }
-  if (rawDelivery === 'Late') return { fault: 'carrier', source: 'inferred' };
+  if (rawDelivery === 'Late') {
+    return { fault: 'carrier', source: 'inferred', why: load.onTimePickup === 'Late' ? 'Late at pickup and at delivery' : 'Late with no customer or shipper delay to explain it' };
+  }
   return { fault: null, source: null };
 }
 

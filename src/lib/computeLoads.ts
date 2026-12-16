@@ -58,10 +58,14 @@ export function computeLoad(load: Load): ComputedLoad {
   const onTimeDeliveryRaw: OnTimeStatus = fromSync && load.onTimeDelivery
     ? load.onTimeDelivery
     : getOnTimeStatus(load.deliveryDate, load.scheduledDeliveryDate);
-    const excludedFromOnTime = isExcludedReschedule(load, onTimeDeliveryRaw);
+  const excludedReschedule = isExcludedReschedule(load, onTimeDeliveryRaw);
   // Raw actuals = arrival vs. the original appointment (Turvo sync); CSV has only one date.
   const onTimeDeliveryActual: OnTimeStatus = fromSync && load.onTimeDeliveryOriginal ? load.onTimeDeliveryOriginal : onTimeDeliveryRaw;
-  const { fault: delayFault, source: delayFaultSource } = getDelayFault(load, onTimeDeliveryActual);
+  const { fault: delayFault, source: delayFaultSource, why: delayFaultWhy } = getDelayFault(load, onTimeDeliveryActual);
+  // Also excused: late vs. the original appointment because the customer moved the pickup or the
+  // shipper loaded slowly, even with no delivery reschedule (delayReasons.explainedLate).
+  const excludedFromOnTime = excludedReschedule || (fromSync && onTimeDeliveryActual === 'Late'
+    && delayFaultSource === 'inferred' && (delayFault === 'customer' || delayFault === 'shipper'));
   const onTimeDelivery: OnTimeStatus = excludedFromOnTime ? 'Excluded' : onTimeDeliveryRaw;
 
   const hiddenLate = fromSync && load.onTimeDeliveryTurvo === 'On Time' && onTimeDelivery === 'Late';
@@ -72,7 +76,7 @@ export function computeLoad(load: Load): ComputedLoad {
 
   return { ...load, grossProfit, marginPercent, lane, stateLane, onTimePickup, onTimeDelivery,
             onTimeDeliveryRaw, excludedFromOnTime, hiddenLate, simpleStatus,
-  onTimeDeliveryActual, delayFault, delayFaultSource };
+  onTimeDeliveryActual, delayFault, delayFaultSource, delayFaultWhy };
 }
 
 function getOnTimeStatus(actual?: string, scheduled?: string): OnTimeStatus {

@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Search, AlertTriangle, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, MapPin, Filter, ChevronDown, ChevronRight, Truck, Info } from 'lucide-react';
 import { hasFinancials, finRev, finCost } from '@/lib/computeLoads';
-import { regionLaneOf } from '@/lib/regions';
+import { regionLaneOf, cityLaneOf, samePlaceOf } from '@/lib/regions';
 import { matchesStopFilter, stopKindOf, STOP_FILTER_LABELS, type StopFilter } from '@/lib/stops';
 import { selectLoads, shipDate } from '@/lib/filters';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -145,6 +145,12 @@ function normalizeToken(value?: string): string {
   return normalizeWhitespace(value).toLowerCase();
 }
 
+/** City for lookup matching; a merged place keeps both names so "Nogales" and "Rio Rico" both find it. */
+function lookupCity(city?: string, state?: string): string {
+  const merged = samePlaceOf(city, state);
+  return merged ? normalizeToken(merged.replace(/,\s*[A-Z]{2}$/, '')) : normalizeToken(city);
+}
+
 function normalizeState(value?: string): string {
   return normalizeWhitespace(value).toUpperCase();
 }
@@ -176,8 +182,10 @@ function getLaneIdentity(
     return { key: `region:${label}`, label };
   }
   // City lanes use the shared lane name (laneOf), so Lane Intelligence counts exactly what
-  // the Executive Overview and Productivity count (RPT-19).
-  return { key: `city:${load.lane}`, label: load.lane };
+  // the Executive Overview and Productivity count (RPT-19). Places with two names
+  // (Nogales = Rio Rico) are one lane here too.
+  const lane = cityLaneOf(load, load.lane);
+  return { key: `city:${lane}`, label: lane };
 }
 
 function createEmptyPeriodStats(): LanePeriodStats {
@@ -529,8 +537,8 @@ export default function LanesView() {
       if (!laneMap.has(mapKey)) {
         laneMap.set(mapKey, {
           lane: label, equipment: equip, loads: [],
-          originCity: normalizeToken(load.originCity), originState: normalizeState(load.originState),
-          destCity: normalizeToken(load.destinationCity), destState: normalizeState(load.destinationState),
+          originCity: lookupCity(load.originCity, load.originState), originState: normalizeState(load.originState),
+          destCity: lookupCity(load.destinationCity, load.destinationState), destState: normalizeState(load.destinationState),
         });
       }
       laneMap.get(mapKey)!.loads.push(load);

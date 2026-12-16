@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useData } from '@/context/DataContext';
 import { finRev, finCost } from '@/lib/computeLoads';
 import { customerShares, customerPart, aggregate } from '@/lib/filters';
@@ -8,6 +8,14 @@ import { Badge } from '@/components/ui/badge';
 import { AlertTriangle, TrendingUp, Target, Eye, Info, CircleAlert } from 'lucide-react';
 import InfoTip from '@/components/InfoTip';
 import { DataTrustBadge, DataWarnings } from '@/components/DataTrust';
+import LoadListDrawer from '@/components/LoadListDrawer';
+import type { ComputedLoad } from '@/types/loads';
+
+/** Fewest loads with revenue and cost, in each period, before a lane can be flagged. */
+const MIN_LANE_LOADS = 3;
+
+/** An action, and the loads behind it (clicking it opens them in a list). */
+interface InsightAction { text: string; title?: string; description?: string; loads?: ComputedLoad[] }
 
 const fmt = (n: number) => {
   const a = Math.abs(n), s = n < 0 ? '-' : '';
@@ -47,6 +55,8 @@ function cleanCustomer(raw: string) {
 export default function InsightsView() {
   const { loads, prevLoads: prevPeriodLoads, kpiPrev, compWindow: comp, filters, comparisonMode, timeframePreset } = useData();
 
+  const [openAction, setOpenAction] = useState<InsightAction | null>(null);
+
   const insights = useMemo(() => {
     const curLoads = loads;
 
@@ -72,41 +82,51 @@ export default function InsightsView() {
     const dMargin = curMargin - prevMargin;
 
     // Top customers by profit
-    const custMap = new Map<string, { rev: number; cost: number; loads: number }>();
+    const custMap = new Map<string, { rev: number; cost: number; loads: number; items: ComputedLoad[] }>();
     curLoads.flatMap(l => customerShares(l).map(sh => customerPart(l, sh))).forEach(l => {
       const name = l.customerName || 'Unknown';
-      const e = custMap.get(name) || { rev: 0, cost: 0, loads: 0 };
-      if (hasFin(l)) { e.rev += finRev(l); e.cost += finCost(l); } e.loads++;
+      const e = custMap.get(name) || { rev: 0, cost: 0, loads: 0, items: [] };
+      if (hasFin(l)) { e.rev += finRev(l); e.cost += finCost(l); } e.loads++; e.items.push(l);
       custMap.set(name, e);
     });
     const topCusts = [...custMap.entries()]
-      .map(([name, d]) => ({ name: cleanCustomer(name), profit: d.rev - d.cost, margin: d.rev > 0 ? ((d.rev - d.cost) / d.rev) * 100 : 0, loads: d.loads }))
+      .map(([name, d]) => ({ name: cleanCustomer(name), profit: d.rev - d.cost, margin: d.rev > 0 ? ((d.rev - d.cost) / d.rev) * 100 : 0, loads: d.loads, items: d.items }))
       .sort((a, b) => b.profit - a.profit);
 
-    // Lane analysis
-    const laneMap = new Map<string, { curRev: number; curCost: number; curLoads: number; prevRev: number; prevCost: number; prevLoads: number }>();
+    // Lane analysis. Averages and margins use only loads with both revenue and carrier cost, so loads
+    // still waiting for a carrier cost don't make a lane look cheaper or more profitable than it is.
+    type LaneAcc = { curRev: number; curCost: number; curLoads: number; curFin: number; prevRev: number; prevCost: number; prevLoads: number; prevFin: number; items: ComputedLoad[] };
+    const laneMap = new Map<string, LaneAcc>();
+    const laneEntry = (key: string) => laneMap.get(key) || { curRev: 0, curCost: 0, curLoads: 0, curFin: 0, prevRev: 0, prevCost: 0, prevLoads: 0, prevFin: 0, items: [] };
     curLoads.forEach(l => {
       const key = l.lane || 'Unknown';
-      const e = laneMap.get(key) || { curRev: 0, curCost: 0, curLoads: 0, prevRev: 0, prevCost: 0, prevLoads: 0 };
-      e.curLoads++; if (hasFin(l)) { e.curRev += finRev(l); e.curCost += finCost(l); }
+      const e = laneEntry(key);
+      e.curLoads++; e.items.push(l);
+      if (hasFin(l)) { e.curFin++; e.curRev += finRev(l); e.curCost += finCost(l); }
       laneMap.set(key, e);
     });
     prevLoads.forEach(l => {
       const key = l.lane || 'Unknown';
-      const e = laneMap.get(key) || { curRev: 0, curCost: 0, curLoads: 0, prevRev: 0, prevCost: 0, prevLoads: 0 };
-      e.prevLoads++; if (hasFin(l)) { e.prevRev += finRev(l); e.prevCost += finCost(l); }
+      const e = laneEntry(key);
+      e.prevLoads++;
+      if (hasFin(l)) { e.prevFin++; e.prevRev += finRev(l); e.prevCost += finCost(l); }
       laneMap.set(key, e);
     });
     const lanes = [...laneMap.entries()].map(([lane, d]) => {
       const curM = d.curRev > 0 ? ((d.curRev - d.curCost) / d.curRev) * 100 : 0;
       const prevM = d.prevRev > 0 ? ((d.prevRev - d.prevCost) / d.prevRev) * 100 : 0;
-      const avgCurCost = d.curLoads > 0 ? d.curCost / d.curLoads : 0;
-      const avgPrevCost = d.prevLoads > 0 ? d.prevCost / d.prevLoads : 0;
-      return { lane: cleanLane(lane), curMargin: curM, prevMargin: prevM, marginDelta: curM - prevM, curLoads: d.curLoads, costDelta: avgCurCost - avgPrevCost, hasPrev: d.prevLoads > 0 };
+      const avgCurCost = d.curFin > 0 ? d.curCost / d.curFin : 0;
+      const avgPrevCost = d.prevFin > 0 ? d.prevCost / d.prevFin : 0;
+      return {
+        lane: cleanLane(lane), curMargin: curM, prevMargin: prevM, marginDelta: curM - prevM, curLoads: d.curLoads,
+        costDelta: avgCurCost - avgPrevCost, avgCurCost, avgPrevCost, items: d.items,
+        // Enough costed loads in both periods to compare fairly
+        comparable: d.curFin >= MIN_LANE_LOADS && d.prevFin >= MIN_LANE_LOADS,
+      };
     });
-        const compressed = lanes.filter(l => l.hasPrev && l.marginDelta < -2 && l.curLoads > 0)
-.sort((a, b) => a.marginDelta - b.marginDelta).slice(0, 2);
-    const costRisers = lanes.filter(l => l.curLoads > 0 && l.hasPrev && l.costDelta > 0).sort((a, b) => b.costDelta - a.costDelta).slice(0, 2);
+    const compressed = lanes.filter(l => l.comparable && l.marginDelta < -2)
+      .sort((a, b) => a.marginDelta - b.marginDelta).slice(0, 2);
+    const costRisers = lanes.filter(l => l.comparable && l.costDelta > 0).sort((a, b) => b.costDelta - a.costDelta).slice(0, 2);
 
     // Biggest Issue — single sentence, max 12 words
     let biggestIssue = '';
@@ -152,21 +172,33 @@ export default function InsightsView() {
     }
     if (highlights.length === 0) highlights.push('No significant changes');
 
-    // Actions — natural, operator-driven
-    const actions: string[] = [];
-    if (compressed.length > 0) actions.push(`Review pricing on ${compressed[0].lane} (margin compression)`);
-    if (costRisers.length > 0) actions.push(`Re-engage carriers on ${costRisers[0].lane} (cost increase)`);
+    // Actions — each opens the loads behind it
+    const actions: InsightAction[] = [];
+    if (compressed.length > 0) {
+      const l = compressed[0];
+      actions.push({ text: `Review pricing on ${l.lane} (margin compression)`, title: l.lane, loads: l.items,
+        description: `Margin ${l.curMargin.toFixed(1)}% vs ${l.prevMargin.toFixed(1)}% ${vsLabel}.` });
+    }
+    if (costRisers.length > 0) {
+      const l = costRisers[0];
+      actions.push({ text: `Re-engage carriers on ${l.lane} (cost increase)`, title: l.lane, loads: l.items,
+        description: `Average carrier cost ${dollars(l.avgCurCost)} vs ${dollars(l.avgPrevCost)} ${vsLabel}.` });
+    }
     const lowMarginCusts = topCusts.filter(c => c.loads >= 2 && c.margin < 8).slice(0, 1);
-    if (lowMarginCusts.length > 0) actions.push(`Review ${lowMarginCusts[0].name} pricing (margin <8%)`);
-    if (actions.length === 0) actions.push('No urgent actions identified');
+    if (lowMarginCusts.length > 0) {
+      const c = lowMarginCusts[0];
+      actions.push({ text: `Review ${c.name} pricing (margin <8%)`, title: c.name, loads: c.items,
+        description: `Margin ${c.margin.toFixed(1)}% on ${c.loads} loads this period.` });
+    }
+    if (actions.length === 0) actions.push({ text: 'No urgent actions identified' });
 
-    // Warnings
+    // Warnings — same counts as the Executive Overview
     const warnings: string[] = [];
-    const missingCount = curLoads.filter(l => !l.revenue || !l.carrierCost).length;
-    if (missingCount > 0) warnings.push(`${missingCount} loads missing revenue or cost`);
+    if (cur.pendingLoads > 0) warnings.push(`${cur.pendingLoads} ${cur.pendingLoads === 1 ? 'load has' : 'loads have'} no carrier cost yet (${fmt(cur.pendingRevenue)} revenue), so ${cur.pendingLoads === 1 ? 'it is' : 'they are'} left out of profit and margin`);
+    const noRevenue = cur.loads - cur.finLoads - cur.pendingLoads;
+    if (noRevenue > 0) warnings.push(`${noRevenue} ${noRevenue === 1 ? 'load has' : 'loads have'} no revenue yet or ${noRevenue === 1 ? 'is' : 'are'} missing a rate`);
     if (!hasComp && comp.reason) warnings.push(comp.reason);
     else if (kpiPrev?.coveredDays != null) warnings.push(`Comparison is an estimate: only ${kpiPrev.coveredDays} of ${kpiPrev.totalDays} days are synced, scaled up.`);
-    warnings.push('Service metrics limited — missing appointment data');
 
     return { curCount, curRev, curProfit, curMargin, dLoads, dRev, dProfit, dMargin, biggestIssue, highlights, actions, warnings, hasComp };
   }, [loads, prevPeriodLoads, kpiPrev, comp, comparisonMode]);
@@ -190,7 +222,7 @@ export default function InsightsView() {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-bold text-foreground">Insights</h1>
           <DataTrustBadge
-            level={insights.warnings.length <= 1 ? 'partial' : 'incomplete'}
+            level={insights.warnings.length === 0 ? 'verified' : insights.warnings.length === 1 ? 'partial' : 'incomplete'}
             tooltip="Insights are derived from available data. Check warnings below for gaps."
           />
         </div>
@@ -262,7 +294,14 @@ export default function InsightsView() {
             {insights.actions.map((a, i) => (
               <li key={i} className="flex items-start gap-2">
                 <Badge variant="outline" className="text-[10px] px-1.5 py-0 shrink-0 mt-0.5 font-semibold">{i + 1}</Badge>
-                <span className="text-foreground">{a}</span>
+                {a.loads?.length ? (
+                  <button type="button" onClick={() => setOpenAction(a)}
+                    className="text-left text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none">
+                    {a.text} <span className="text-muted-foreground text-xs">· {a.loads.length} loads</span>
+                  </button>
+                ) : (
+                  <span className="text-foreground">{a.text}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -290,6 +329,15 @@ export default function InsightsView() {
           </CardContent>
         </Card>
       )}
+
+      <LoadListDrawer
+        open={openAction != null}
+        onOpenChange={o => { if (!o) setOpenAction(null); }}
+        title={openAction?.title ?? ''}
+        description={openAction?.description ? `${openAction.description} Click a load ID to copy it for Turvo search.` : undefined}
+        loads={openAction?.loads ?? []}
+        highlightMissingFinancials
+      />
     </div>
   );
 }
