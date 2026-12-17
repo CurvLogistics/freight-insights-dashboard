@@ -1,6 +1,7 @@
 import type { ComputedLoad } from '@/types/loads';
 import { laneOf, UNKNOWN_LANE, hasFinancials, finRev, finCost } from '@/lib/computeLoads';
 import { ownerOf } from '@/lib/filters';
+import { cityLaneOf } from '@/lib/regions';
 
 export interface NameCount { name: string; loads: number }
 
@@ -32,8 +33,9 @@ export function topLanesByVolume(loads: ComputedLoad[], limit = 15): TopLane[] {
   const byLane = new Map<string, { loads: number; finLoads: number; revenue: number; cost: number; agents: Map<string, number>; customers: Map<string, number> }>();
   let total = 0;
   for (const l of loads) {
-    const lane = laneOf(l);
-    if (lane === UNKNOWN_LANE) continue;
+    if (laneOf(l) === UNKNOWN_LANE) continue;
+    // Same lane names as Lane Performance on the same page (Nogales = Rio Rico)
+    const lane = cityLaneOf(l, laneOf(l));
     total++;
     let e = byLane.get(lane);
     if (!e) byLane.set(lane, (e = { loads: 0, finLoads: 0, revenue: 0, cost: 0, agents: new Map(), customers: new Map() }));

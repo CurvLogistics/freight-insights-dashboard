@@ -32,15 +32,15 @@ describe('Top lanes by volume', () => {
     { loadId: '7', broker: 'Adrian Ochoa' } as unknown as ComputedLoad, // no lane: ignored
   ];
 
-  it('ranks lanes by load count and says who runs them', () => {
+  it('ranks lanes by load count and says who runs them (Nogales and Rio Rico are one lane)', () => {
     const [top, second] = topLanesByVolume(loads);
-    expect(top.lane).toBe('Nogales, AZ → Bronx, NY');
-    expect(top.loads).toBe(3);
-    expect(top.sharePct).toBeCloseTo(50);
-    expect(top.agents).toEqual([{ name: 'Ernie Villagrana', loads: 2 }, { name: 'Wayne Pearson', loads: 1 }]);
-    expect(top.avgRate).toBeCloseTo(4000 / 3);
-    expect(top.margin).toBeCloseTo((700 / 4000) * 100);
-    expect(top.customers[0]).toEqual({ name: 'Acme', loads: 2 });
+    expect(top.lane).toBe('Nogales / Rio Rico, AZ → Bronx, NY');
+    expect(top.loads).toBe(4);
+    expect(top.sharePct).toBeCloseTo((4 / 6) * 100);
+    expect(top.agents).toEqual([{ name: 'Ernie Villagrana', loads: 2 }, { name: 'Adrian Ochoa', loads: 1 }, { name: 'Wayne Pearson', loads: 1 }]);
+    expect(top.avgRate).toBeCloseTo(5000 / 4);
+    expect(top.margin).toBeCloseTo((800 / 5000) * 100);
+    expect(top.customers[0]).toEqual({ name: 'Acme', loads: 3 });
     expect(second.lane).toBe('Yuma, AZ → Bronx, NY');
   });
   it('respects the limit', () => {
