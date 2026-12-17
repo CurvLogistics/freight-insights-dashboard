@@ -168,6 +168,9 @@ function toTitleCase(value?: string): string {
 /** Same rule as the date filter (filters.shipDate), so lane history and the period agree. */
 const getShipmentDate = shipDate;
 
+/** Lane Performance columns an agent (Broker role) sees: volume and the last cost / price, no margin or averages. */
+const AGENT_COLUMNS: SortKey[] = ['lane', 'equipment', 'loadsCur', 'lastShipDate', 'lastCost', 'lastSell', 'daysAgo'];
+
 function getLaneIdentity(
   load: Pick<ComputedLoad, 'lane' | 'stateLane' | 'originCity' | 'originState' | 'destinationCity' | 'destinationState'>,
   level: LaneLevel
@@ -346,7 +349,10 @@ export default function LanesView() {
     allLoads.forEach(l => { c[stopKindOf(l)]++; });
     return c;
   }, [allLoads]);
-  const { can } = useRole();
+  const { can, canSeeAll } = useRole();
+  // Agents (Broker role) get a rate baseline: last cost and last price per lane on their own loads.
+  // No margin, averages or trends; those stay for Admin and Management.
+  const agentView = !canSeeAll;
   const [level, setLevel] = useState<LaneLevel>('city');
   const [datRates, setDatRates] = useState<Record<string, number>>({});
   const setDatRate = (lane: string, value: string) => {
@@ -894,7 +900,8 @@ export default function LanesView() {
             <span className="text-xs text-muted-foreground">{r.totalLoads} loads</span>
           </div>
 
-          <div className="grid grid-cols-5 gap-3 ml-6">
+          <div className={`grid ${agentView ? 'grid-cols-2 max-w-md' : 'grid-cols-5'} gap-3 ml-6`}>
+            {!agentView && <>
             <div>
               <p className="text-xs text-muted-foreground">Avg Revenue</p>
               <p className="font-mono text-sm font-medium">{fmt(r.avgRevenue)}</p>
@@ -907,6 +914,7 @@ export default function LanesView() {
               <p className="text-xs text-muted-foreground">Avg Margin</p>
               <p className={`font-mono text-sm font-medium ${marginColor(r.avgMargin)}`}>{pct(r.avgMargin)}</p>
             </div>
+            </>}
             <div>
               <p className="text-xs text-muted-foreground">Last Shipment</p>
               <p className="text-sm font-medium">
@@ -962,7 +970,7 @@ export default function LanesView() {
                       ['loads', 'Loads', 'text-right'],
                       ['lastDate', 'Last ran', 'text-left'],
                       ['lastCost', 'Last cost', 'text-right'],
-                      ['avgCost', 'Avg cost', 'text-right'],
+                      ...(agentView ? [] : [['avgCost', 'Avg cost', 'text-right']]),
                     ] as [CarrierSortKey, string, string][]).map(([key, label, align]) => (
                       <th
                         key={key}
@@ -978,7 +986,7 @@ export default function LanesView() {
                         </span>
                       </th>
                     ))}
-                    <th className="text-right py-1.5 px-2">Range</th>
+                    {!agentView && <th className="text-right py-1.5 px-2">Range</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -988,10 +996,12 @@ export default function LanesView() {
                       <td className="py-1.5 px-2 text-right font-mono">{c.loads}</td>
                       <td className="py-1.5 px-2">{formatShortDate(c.lastDate)}</td>
                       <td className="py-1.5 px-2 text-right font-mono">{fmt(c.lastCost)}</td>
+                      {!agentView && <>
                       <td className="py-1.5 px-2 text-right font-mono">{fmt(c.avgCost)}</td>
                       <td className="py-1.5 px-2 text-right font-mono text-muted-foreground">
                         {c.minCost != null && c.maxCost != null && c.minCost !== c.maxCost ? `${fmt(c.minCost)} – ${fmt(c.maxCost)}` : '—'}
                       </td>
+                      </>}
                     </tr>
                   ))}
                 </tbody>
@@ -1007,7 +1017,7 @@ export default function LanesView() {
                   <SelectItem value="date">Most Recent</SelectItem>
                   <SelectItem value="revenue">Highest Revenue</SelectItem>
                   <SelectItem value="cost">Highest Cost</SelectItem>
-                  <SelectItem value="margin">Highest Margin</SelectItem>
+                  {!agentView && <SelectItem value="margin">Highest Margin</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
@@ -1023,7 +1033,7 @@ export default function LanesView() {
                     <th className="text-left py-1.5 px-2">Equipment</th>
                     <th className="text-right py-1.5 px-2">Revenue</th>
                     <th className="text-right py-1.5 px-2">Cost</th>
-                    <th className="text-right py-1.5 px-2">Margin</th>
+                    {!agentView && <th className="text-right py-1.5 px-2">Margin</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1041,7 +1051,7 @@ export default function LanesView() {
                           : fmt(Math.round(s.revenue))}
                       </td>
                       <td className="py-1.5 px-2 text-right font-mono">{fmt(Math.round(s.cost))}</td>
-                      <td className={`py-1.5 px-2 text-right font-mono ${s.ratePending ? 'text-muted-foreground' : marginColor(s.margin)}`}>{s.ratePending ? '—' : pct(s.margin)}</td>
+                      {!agentView && <td className={`py-1.5 px-2 text-right font-mono ${s.ratePending ? 'text-muted-foreground' : marginColor(s.margin)}`}>{s.ratePending ? '—' : pct(s.margin)}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -1241,10 +1251,10 @@ export default function LanesView() {
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-            <table className="w-full text-xs min-w-[2100px]">
+            <table className={`w-full text-xs ${agentView ? 'min-w-[800px]' : 'min-w-[2100px]'}`}>
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="text-muted-foreground border-b bg-muted/30">
-                  {([
+                  {(([
                     ['lane', 'Lane', 'text-left'],
                     ['equipment', 'Equipment', 'text-left'],
                     ['loadsCur', 'Loads (Cur)', 'text-right'],
@@ -1263,7 +1273,7 @@ export default function LanesView() {
                     ['lastCost', 'Last Cost', 'text-right'],
                     ['lastSell', 'Last Price', 'text-right'],
                     ['daysAgo', 'Days Ago', 'text-right'],
-                  ] as [SortKey, string, string][]).map(([key, label, align]) => (
+                  ] as [SortKey, string, string][]).filter(([key]) => !agentView || AGENT_COLUMNS.includes(key))).map(([key, label, align]) => (
                     <th
                       key={key}
                       className={`${align} px-3 py-2.5 whitespace-nowrap cursor-pointer hover:text-foreground transition-colors`}
@@ -1276,7 +1286,7 @@ export default function LanesView() {
                   ))}
                   <th className="text-right px-3 py-2.5 whitespace-nowrap">DAT Rate</th>
                   <th className="text-right px-3 py-2.5 whitespace-nowrap">vs Last</th>
-                  <th className="text-right px-3 py-2.5 whitespace-nowrap">vs Avg</th>
+                  {!agentView && <th className="text-right px-3 py-2.5 whitespace-nowrap">vs Avg</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1287,6 +1297,7 @@ export default function LanesView() {
                       <Badge variant="outline" className="text-[10px] px-1.5 py-0">{r.equipment}</Badge>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono">{r.loadsCur}</td>
+                    {!agentView && <>
                     <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? r.loadsPrev : 'No prior'}</td>
                     <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.loadsDelta)}`}>{fmtDeltaNumber(r.loadsDelta)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{fmt(r.avgCostCur)}</td>
@@ -1302,6 +1313,7 @@ export default function LanesView() {
                     <td className={`px-3 py-2.5 text-right font-mono font-medium ${marginColor(r.marginCur)}`}>{pct(r.marginCur)}</td>
                     <td className={`px-3 py-2.5 text-right font-mono font-medium whitespace-nowrap ${r.hasPriorData ? marginColor(r.marginPrev) : 'text-muted-foreground'}`}>{r.hasPriorData ? pct(r.marginPrev) : 'No prior'}</td>
                     <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.marginDelta)}`}>{fmtDeltaPct(r.marginDelta, 'pp')}</td>
+                    </>}
                     <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">{formatShortDate(r.lastShipDate)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{fmt(r.lastCost)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{fmt(r.lastSell)}</td>
@@ -1317,9 +1329,9 @@ export default function LanesView() {
                     <td className={`px-3 py-2.5 text-right font-mono font-medium whitespace-nowrap ${datRates[r.lane] != null && r.lastSell != null ? (datRates[r.lane] - r.lastSell > 0 ? 'text-success' : datRates[r.lane] - r.lastSell < 0 ? 'text-destructive' : 'text-muted-foreground') : 'text-muted-foreground'}`}>
                       {datRates[r.lane] != null && r.lastSell != null ? fmtDeltaCurrency(datRates[r.lane] - r.lastSell) : '—'}
                     </td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium whitespace-nowrap ${datRates[r.lane] != null && r.avgRevenueCur != null ? (datRates[r.lane] - r.avgRevenueCur > 0 ? 'text-success' : datRates[r.lane] - r.avgRevenueCur < 0 ? 'text-destructive' : 'text-muted-foreground') : 'text-muted-foreground'}`}>
+                    {!agentView && <td className={`px-3 py-2.5 text-right font-mono font-medium whitespace-nowrap ${datRates[r.lane] != null && r.avgRevenueCur != null ? (datRates[r.lane] - r.avgRevenueCur > 0 ? 'text-success' : datRates[r.lane] - r.avgRevenueCur < 0 ? 'text-destructive' : 'text-muted-foreground') : 'text-muted-foreground'}`}>
                       {datRates[r.lane] != null && r.avgRevenueCur != null ? fmtDeltaCurrency(datRates[r.lane] - r.avgRevenueCur) : '—'}
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -1329,7 +1341,7 @@ export default function LanesView() {
       </Card>
 
       {/* 3. Problem Lanes */}
-      <Card>
+      {!agentView && <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="text-base flex items-center gap-2">
@@ -1417,9 +1429,10 @@ export default function LanesView() {
             <div className="text-center py-8 text-sm text-muted-foreground">No problem lanes match current filters</div>
           )}
         </CardContent>
-      </Card>
+      </Card>}
 
       {/* 4. Lane Cost Trend — Top 10 */}
+      {!agentView && (
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
@@ -1481,6 +1494,7 @@ export default function LanesView() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
