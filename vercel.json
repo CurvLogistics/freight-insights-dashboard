@@ -11,6 +11,7 @@
   "crons": [
     { "path": "/api/cron/sync", "schedule": "0 9 * * *" },
     { "path": "/api/cron/sync", "schedule": "0 17 * * *" },
-    { "path": "/api/cron/sync", "schedule": "45 12 * * 1" }
+    { "path": "/api/cron/sync", "schedule": "45 12 * * 1" },
+    { "path": "/api/cron/weekly-insights", "schedule": "30 13 * * 1" }
   ]
 }

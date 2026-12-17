@@ -1,8 +1,8 @@
 import type { Load, ComputedLoad } from '@/types/loads';
-import { computeLoad, isActiveLoad, hasFinancials, finRev, finCost } from '@/lib/computeLoads';
+import { computeLoad, isActiveLoad, hasFinancials, finRev, finCost } from './computeLoads.js';
 import type { DateRange } from '@/lib/comparison';
-import { BUSINESS_TZ, toBusinessDate } from '@/lib/dates';
-import { pickupRegionOf, deliveryRegionOf } from './regions';
+import { BUSINESS_TZ, toBusinessDate } from './dates.js';
+import { pickupRegionOf, deliveryRegionOf } from './regions.js';
 
 export type TimeframePreset = 'rolling7' | 'rolling30' | 'rolling90' | 'mtd' | 'qtd' | 'ytd' | 'custom';
 export type ViewMode = 'booked' | 'locked';

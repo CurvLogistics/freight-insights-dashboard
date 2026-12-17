@@ -9,7 +9,8 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "email:preview": "tsx scripts/preview-weekly-email.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.25.0",
