@@ -1,5 +1,6 @@
-import { Load, ComputedLoad, DataQuality, OnTimeStatus, RescheduleReason } from '@/types/loads';
-import { getDelayFault, parseDelayReason } from '@/lib/delayReasons';
+import type { Load, ComputedLoad, DataQuality, OnTimeStatus, RescheduleReason } from '@/types/loads';
+// Relative .js imports (not @/) so the API can import this file too (api/cron/weekly-insights.ts).
+import { getDelayFault, parseDelayReason } from './delayReasons.js';
 
 const ON_TIME_TOLERANCE_MS = 60 * 60 * 1000; // 60 minutes (CSV fallback only)
 

@@ -11,6 +11,8 @@ import {
   getPresetRange, selectLoads, teamOf, ownerOf, dedupeLoads,
 } from '@/lib/filters';
 import { splitHistory } from '@/lib/history';
+import { PAGE_IDS } from '@/auth/permissions';
+import { requestedStartView, clearStartView } from '@/lib/startView';
 
 export type { ComparisonMode, TimeframePreset, ViewMode, Filters };
 export type DataSource = 'turvo' | 'csv' | 'none';
@@ -97,6 +99,16 @@ const makeDefaultFilters = (): Filters => ({
   deliveryRegion: 'all',
 });
 
+/** Page named in the link (?view=insights), if it's a real page. */
+const viewFromUrl = (): ViewType => {
+  try {
+    const v = requestedStartView();
+    return v && (PAGE_IDS as readonly string[]).includes(v) ? (v as ViewType) : 'dashboard';
+  } catch {
+    return 'dashboard';
+  }
+};
+
 /** The people / group picked in the toolbar, kept per browser so a refresh doesn't reset it. */
 const OWNERS_KEY = 'freightops.selectedOwners';
 const readSavedOwners = (): string[] => {
@@ -121,7 +133,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [asOf, setAsOf] = useState<string | null>(null);
   const [snapshotAt, setSnapshotAt] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
-  const [currentView, setCurrentView] = useState<ViewType>('dashboard');
+  // ?view=insights opens that page (the Monday email links here); the role check in Index.tsx still applies.
+  const [currentView, setCurrentView] = useState<ViewType>(viewFromUrl);
+  // Drop ?view= once it has opened the page, so a refresh or a later click isn't pulled back to it.
+  useEffect(() => { clearStartView(); }, []);
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('prior');
   const [timeframePreset, setTimeframePresetState] = useState<TimeframePreset>(DEFAULT_PRESET);
   const [viewMode, setViewMode] = useState<ViewMode>('booked');

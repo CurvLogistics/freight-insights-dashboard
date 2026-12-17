@@ -1,5 +1,5 @@
 import type { Load, OnTimeStatus } from '@/types/loads';
-import { hoursAtShipperOf, LONG_WAIT_HOURS } from '@/lib/dwell';
+import { hoursAtShipperOf, LONG_WAIT_HOURS } from './dwell.js';
 
 /** Who caused a delivery delay / reschedule. 'unknown' = moved with no reason we can trust. */
 export type DelayFault = 'customer' | 'shipper' | 'carrier' | 'unknown';

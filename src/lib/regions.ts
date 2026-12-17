@@ -1,5 +1,5 @@
 import type { Load } from '@/types/loads';
-import { cityKey } from '@/lib/cityNames';
+import { cityKey } from './cityNames.js';
 
 /**
  * Produce / freight regions: nearby pickup and delivery places that count as one (Marina = Salinas,
