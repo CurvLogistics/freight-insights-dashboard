@@ -66,6 +66,8 @@ interface CustomerRow {
 }
 
 const STALE_DAYS = 30;
+/** Same key buildCustomerRows groups by. */
+const customerKey = (name: string) => name.trim().toUpperCase();
 
 /** Summary-bar totals over all customer rows. */
 function customerTotals(customers: CustomerRow[]) {
@@ -91,6 +93,7 @@ export default function CustomerScorecardView() {
   const [regionFilter, setRegionFilter] = useState<string>('all');
   const [flagFilter, setFlagFilter] = useState<string>('all');
   const [shareView, setShareView] = useState(false);
+  const [shareCustomerKey, setShareCustomerKey] = useState('');
 
   const availableRegions = useMemo(() => {
     const regions = new Set<string>();
@@ -223,6 +226,13 @@ export default function CustomerScorecardView() {
   }, []);
   const customers = useMemo(() => buildCustomerRows(regionLoads), [buildCustomerRows, regionLoads]);
 
+  // Customer View gets shared outside the company, so it only ever shows one customer.
+  const shareOptions = useMemo(() =>
+    customers
+      .filter(c => customerKey(c.name) !== 'UNKNOWN')
+      .sort((a, b) => a.name.localeCompare(b.name)), [customers]);
+  const shareCustomer = shareOptions.find(c => customerKey(c.name) === shareCustomerKey);
+
   const filtered = useMemo(() => {
     let result = customers.filter(c => c.loads >= minLoads);
     if (search) {
@@ -301,7 +311,9 @@ export default function CustomerScorecardView() {
           <DataTrustBadge level="partial" tooltip="Financials depend on complete revenue and cost data. Service metrics require timestamps." />
         </div>
         <p className="text-muted-foreground text-sm mt-1">
-          {totals.customers} customers · {distinctLoads.toLocaleString('en-US')} loads · {formatUSDate(filters.dateRange.start)} – {formatUSDate(filters.dateRange.end)}
+          {!shareView && <>{totals.customers} customers · {distinctLoads.toLocaleString('en-US')} loads · </>}
+          {shareView && shareCustomer && <>{shareCustomer.name} · </>}
+          {formatUSDate(filters.dateRange.start)} – {formatUSDate(filters.dateRange.end)}
           {regionFilter !== 'all' && <span className="ml-1 text-primary">· {regionFilter} region</span>}
         </p>
       </div>
@@ -320,6 +332,8 @@ export default function CustomerScorecardView() {
             // Sorting or filtering by margin/profit would still show it through the row order
             if (INTERNAL_SORT_KEYS.includes(sortKey)) { setSortKey('revenue'); setSortDir('desc'); }
             setFlagFilter('all');
+            setRegionFilter('all'); // its dropdown is hidden in this view
+            setShareCustomerKey('');
           }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${shareView ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
         >
@@ -327,6 +341,29 @@ export default function CustomerScorecardView() {
         </button>
       </div>
 
+      {shareView && (
+        <>
+          <Select value={shareCustomerKey} onValueChange={setShareCustomerKey}>
+            <SelectTrigger aria-label="Customer" className="w-[320px] h-9 text-sm"><SelectValue placeholder="Select a customer" /></SelectTrigger>
+            <SelectContent>
+              {shareOptions.map(c => <SelectItem key={customerKey(c.name)} value={customerKey(c.name)}>{c.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Card>
+            <CardContent className="p-6">
+              {shareCustomer ? (
+                <ShareableDetail c={shareCustomer} handleLaneSort={handleLaneSort} laneSortKey={laneSortKey} laneSortDir={laneSortDir} />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {shareCustomerKey ? 'No loads for this customer with the current filters.' : 'Select a customer to see their scorecard.'}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {!shareView && <>
       {/* KPI Bar */}
       <div className={`grid grid-cols-2 ${shareView ? 'md:grid-cols-4' : 'md:grid-cols-6'} gap-3`}>
         <KPICard label="Total Loads" value={distinctLoads.toLocaleString('en-US')} info={METRIC_INFO.scTotalLoads} change={changes?.loads} />
@@ -435,6 +472,7 @@ export default function CustomerScorecardView() {
           </div>
         </CardContent>
       </Card>
+      </>}
     </div>
   );
 }
