@@ -10,6 +10,7 @@ const pctChange = (cur: number, prev: number) => (prev ? ((cur - prev) / prev) *
 const signed = (n: number, digits = 1) => `${n >= 0 ? '+' : ''}${n.toFixed(digits)}`;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ymd = (d: string) => d.split('-').map(Number);
 /** "November 30–December 6, 2026" */
@@ -78,7 +79,7 @@ export function renderWeeklyEmail(r: WeeklyReport, dashboardUrl: string, prepare
   const link = `${dashboardUrl.replace(/\/$/, '')}/?view=insights`;
   const { cur, prev } = r.kpis;
   const range = weekLabel(r.week.start, r.week.end);
-  const [, pm, pd] = ymd(preparedOn);
+  const [py, pm, pd] = ymd(preparedOn);
   const subject = `Curv weekly scorecard: ${range}`;
 
   // --- Headline ---
@@ -173,7 +174,7 @@ export function renderWeeklyEmail(r: WeeklyReport, dashboardUrl: string, prepare
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;background:#fff;border:1px solid ${C.line};border-radius:8px"><tr><td style="padding:24px">
 <!--content--><div style="font-size:12px;color:${C.muted};letter-spacing:.05em;text-transform:uppercase">Curv Logistics — Weekly Executive Scorecard</div>
 <h1 style="font-size:22px;margin:4px 0 2px">${esc(range)}</h1>
-<div style="font-size:12px;color:${C.muted}">Prepared Monday, ${MONTHS[pm - 1]} ${pd} from Turvo · compared with ${esc(weekLabel(r.prior.start, r.prior.end))}</div>
+<div style="font-size:12px;color:${C.muted}">Prepared ${DAYS[new Date(Date.UTC(py, pm - 1, pd)).getUTCDay()]}, ${MONTHS[pm - 1]} ${pd} from Turvo · compared with ${esc(weekLabel(r.prior.start, r.prior.end))}</div>
 ${tileHtml}
 <div style="margin:14px 0">${button}</div>
 
