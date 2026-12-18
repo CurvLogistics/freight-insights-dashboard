@@ -6,6 +6,7 @@ import { useRole } from '@/auth/useRole';
 import { useSavedGroups } from '@/hooks/useSavedGroups';
 import { groupForSelection } from '@/lib/peopleGroups';
 import { topLanesByVolume, type NameCount } from '@/lib/topLanes';
+import { formatUSDate } from '@/lib/dates';
 
 const money = (n: number | null) => (n == null ? '—' : `$${Math.round(n).toLocaleString('en-US')}`);
 const firstName = (name: string) => (name === 'Unassigned' ? name : name.split(' ')[0]);
@@ -32,8 +33,6 @@ export default function TopLanesCard() {
   const showAgents = canSeeAll && filters.owners.length !== 1;
   // Brokers get rates, margin and cost per lane, but not who the customers are
   const showCustomers = canSeeAll;
-  // Agents get volume only here; their rate baseline is last cost / last price in Lane Performance
-  const showFinancials = canSeeAll;
 
   return (
     <Card>
@@ -70,8 +69,10 @@ export default function TopLanesCard() {
                   <th className="text-left py-2 px-3">Lane</th>
                   <th className="text-right py-2 px-3">Loads</th>
                   <th className="text-right py-2 px-3">Share</th>
-                  {showFinancials && <th className="text-right py-2 px-3">Avg rate</th>}
-                  {showFinancials && <th className="text-right py-2 px-3">Margin</th>}
+                  <th className="text-right py-2 px-3">Avg rate</th>
+                  <th className="text-right py-2 px-3">Avg cost</th>
+                  <th className="text-right py-2 px-3">Margin</th>
+                  <th className="text-right py-2 px-3">Last run</th>
                   {showAgents && <th className="text-left py-2 px-3">Run by</th>}
                   {showCustomers && <th className="text-left py-2 px-3">Top customers</th>}
                 </tr>
@@ -83,8 +84,10 @@ export default function TopLanesCard() {
                     <td className="py-1.5 px-3 font-medium whitespace-nowrap">{r.lane}</td>
                     <td className="py-1.5 px-3 text-right font-mono">{r.loads}</td>
                     <td className="py-1.5 px-3 text-right font-mono text-muted-foreground">{r.sharePct.toFixed(0)}%</td>
-                    {showFinancials && <td className="py-1.5 px-3 text-right font-mono">{money(r.avgRate)}</td>}
-                    {showFinancials && <td className="py-1.5 px-3 text-right font-mono">{r.margin == null ? '—' : `${r.margin.toFixed(1)}%`}</td>}
+                    <td className="py-1.5 px-3 text-right font-mono">{money(r.avgRate)}</td>
+                    <td className="py-1.5 px-3 text-right font-mono">{money(r.avgCost)}</td>
+                    <td className="py-1.5 px-3 text-right font-mono">{r.margin == null ? '—' : `${r.margin.toFixed(1)}%`}</td>
+                    <td className="py-1.5 px-3 text-right font-mono whitespace-nowrap">{r.lastRun ? formatUSDate(r.lastRun) : '—'}</td>
                     {showAgents && <td className="py-1.5 px-3 whitespace-nowrap" title={list(r.agents, 99)}>{list(r.agents, 3, true)}</td>}
                     {showCustomers && <td className="py-1.5 px-3 text-muted-foreground max-w-[260px] truncate" title={list(r.customers, 99)}>{list(r.customers, 2)}</td>}
                   </tr>
