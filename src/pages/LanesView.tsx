@@ -169,7 +169,7 @@ function toTitleCase(value?: string): string {
 const getShipmentDate = shipDate;
 
 /** Lane Performance columns an agent (Broker role) sees: volume and the last cost / price, no margin or averages. */
-const AGENT_COLUMNS: SortKey[] = ['lane', 'equipment', 'loadsCur', 'lastShipDate', 'lastCost', 'lastSell', 'daysAgo'];
+const AGENT_COLUMNS: SortKey[] = ['lane', 'equipment', 'loadsCur', 'avgCostCur', 'avgRevenueCur', 'marginCur', 'lastShipDate', 'lastCost', 'lastSell', 'daysAgo'];
 
 function getLaneIdentity(
   load: Pick<ComputedLoad, 'lane' | 'stateLane' | 'originCity' | 'originState' | 'destinationCity' | 'destinationState'>,
@@ -350,8 +350,8 @@ export default function LanesView() {
     return c;
   }, [allLoads]);
   const { can, canSeeAll } = useRole();
-  // Agents (Broker role) get a rate baseline: last cost and last price per lane on their own loads.
-  // No margin, averages or trends; those stay for Admin and Management.
+  // Agents (Broker role) see averages, margin and last cost / price per lane on their own loads (CL-19).
+  // Trends and Problem Lanes stay for Admin and Management.
   const agentView = !canSeeAll;
   const [level, setLevel] = useState<LaneLevel>('city');
   const [datRates, setDatRates] = useState<Record<string, number>>({});
@@ -900,8 +900,7 @@ export default function LanesView() {
             <span className="text-xs text-muted-foreground">{r.totalLoads} loads</span>
           </div>
 
-          <div className={`grid ${agentView ? 'grid-cols-2 max-w-md' : 'grid-cols-5'} gap-3 ml-6`}>
-            {!agentView && <>
+          <div className="grid grid-cols-5 gap-3 ml-6">
             <div>
               <p className="text-xs text-muted-foreground">Avg Revenue</p>
               <p className="font-mono text-sm font-medium">{fmt(r.avgRevenue)}</p>
@@ -914,7 +913,6 @@ export default function LanesView() {
               <p className="text-xs text-muted-foreground">Avg Margin</p>
               <p className={`font-mono text-sm font-medium ${marginColor(r.avgMargin)}`}>{pct(r.avgMargin)}</p>
             </div>
-            </>}
             <div>
               <p className="text-xs text-muted-foreground">Last Shipment</p>
               <p className="text-sm font-medium">
@@ -1251,7 +1249,7 @@ export default function LanesView() {
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-            <table className={`w-full text-xs ${agentView ? 'min-w-[800px]' : 'min-w-[2100px]'}`}>
+            <table className={`w-full text-xs ${agentView ? 'min-w-[1100px]' : 'min-w-[2100px]'}`}>
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="text-muted-foreground border-b bg-muted/30">
                   {(([
@@ -1298,21 +1296,27 @@ export default function LanesView() {
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono">{r.loadsCur}</td>
                     {!agentView && <>
-                    <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? r.loadsPrev : 'No prior'}</td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.loadsDelta)}`}>{fmtDeltaNumber(r.loadsDelta)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? r.loadsPrev : 'No prior'}</td>
+                      <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.loadsDelta)}`}>{fmtDeltaNumber(r.loadsDelta)}</td>
+                    </>}
                     <td className="px-3 py-2.5 text-right font-mono">{fmt(r.avgCostCur)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? fmt(r.avgCostPrev) : 'No prior'}</td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium ${inverseDeltaColor(r.costDelta)}`}>
-                      {r.costDelta != null ? (
-                        <span>{fmtDeltaCurrency(r.costDelta)} <span className="text-muted-foreground">({r.costDeltaPct != null ? fmtDeltaPct(r.costDeltaPct) : 'n/a'})</span></span>
-                      ) : '—'}
-                    </td>
+                    {!agentView && <>
+                      <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? fmt(r.avgCostPrev) : 'No prior'}</td>
+                      <td className={`px-3 py-2.5 text-right font-mono font-medium ${inverseDeltaColor(r.costDelta)}`}>
+                        {r.costDelta != null ? (
+                          <span>{fmtDeltaCurrency(r.costDelta)} <span className="text-muted-foreground">({r.costDeltaPct != null ? fmtDeltaPct(r.costDeltaPct) : 'n/a'})</span></span>
+                        ) : '—'}
+                      </td>
+                    </>}
                     <td className="px-3 py-2.5 text-right font-mono">{fmt(r.avgRevenueCur)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? fmt(r.avgRevenuePrev) : 'No prior'}</td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.revenueDelta)}`}>{fmtDeltaCurrency(r.revenueDelta)}</td>
+                    {!agentView && <>
+                      <td className="px-3 py-2.5 text-right font-mono text-muted-foreground whitespace-nowrap">{r.hasPriorData ? fmt(r.avgRevenuePrev) : 'No prior'}</td>
+                      <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.revenueDelta)}`}>{fmtDeltaCurrency(r.revenueDelta)}</td>
+                    </>}
                     <td className={`px-3 py-2.5 text-right font-mono font-medium ${marginColor(r.marginCur)}`}>{pct(r.marginCur)}</td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium whitespace-nowrap ${r.hasPriorData ? marginColor(r.marginPrev) : 'text-muted-foreground'}`}>{r.hasPriorData ? pct(r.marginPrev) : 'No prior'}</td>
-                    <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.marginDelta)}`}>{fmtDeltaPct(r.marginDelta, 'pp')}</td>
+                    {!agentView && <>
+                      <td className={`px-3 py-2.5 text-right font-mono font-medium whitespace-nowrap ${r.hasPriorData ? marginColor(r.marginPrev) : 'text-muted-foreground'}`}>{r.hasPriorData ? pct(r.marginPrev) : 'No prior'}</td>
+                      <td className={`px-3 py-2.5 text-right font-mono font-medium ${deltaColor(r.marginDelta)}`}>{fmtDeltaPct(r.marginDelta, 'pp')}</td>
                     </>}
                     <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">{formatShortDate(r.lastShipDate)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{fmt(r.lastCost)}</td>

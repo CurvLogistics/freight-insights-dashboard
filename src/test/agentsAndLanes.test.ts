@@ -39,6 +39,7 @@ describe('Top lanes by volume', () => {
     expect(top.sharePct).toBeCloseTo((4 / 6) * 100);
     expect(top.agents).toEqual([{ name: 'Ernie Villagrana', loads: 2 }, { name: 'Adrian Ochoa', loads: 1 }, { name: 'Wayne Pearson', loads: 1 }]);
     expect(top.avgRate).toBeCloseTo(5000 / 4);
+    expect(top.avgCost).toBeCloseTo(4200 / 4);
     expect(top.margin).toBeCloseTo((800 / 5000) * 100);
     expect(top.customers[0]).toEqual({ name: 'Acme', loads: 3 });
     expect(second.lane).toBe('Yuma, AZ → Bronx, NY');
