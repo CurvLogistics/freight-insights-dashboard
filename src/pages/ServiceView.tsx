@@ -356,7 +356,11 @@ function movedText(load: ComputedLoad) {
   const h = load.appointmentShiftHours;
   return `${REASON_LABEL[load.rescheduleReason]}${h == null ? '' : ` ${h > 0 ? '+' : ''}${h.toFixed(0)}h`}`;
 }
-const faultText = (l: ComputedLoad) => (l.delayFault ? DELAY_FAULT_LABEL[l.delayFault] : '—');
+/** Pickup date moved, but Turvo doesn't say who asked: excused, but not blamed on the customer. */
+const pickupMovedNoRequester = (l: ComputedLoad) =>
+  l.delayFault === 'customer' && l.delayFaultSource === 'inferred' && !(l.deliveryRescheduled && l.rescheduleReason === 'customer');
+const faultText = (l: ComputedLoad) =>
+  !l.delayFault ? '—' : pickupMovedNoRequester(l) ? 'Pickup date moved (requester not recorded)' : DELAY_FAULT_LABEL[l.delayFault];
 const sourceText = (l: ComputedLoad) =>
   l.delayFaultSource === 'turvo' ? 'Entered in Turvo' : l.delayFaultSource === 'inferred' ? 'Inferred by sync' : '—';
 
